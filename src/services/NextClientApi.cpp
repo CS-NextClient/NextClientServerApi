@@ -22,6 +22,11 @@ NextClientApi::NextClientApi(ServerEventsManager& server_events_manager, NclmPro
     nclm_protocol_.on_platform_received().connect(&NextClientApi::PlatformReceivedHandler, this);
 }
 
+sigslot::signal<ClientId>& NextClientApi::on_client_ready() noexcept
+{
+    return client_ready_;
+}
+
 bool NextClientApi::IsClientReady(ClientId client)
 {
     auto it = players_.find(client);
@@ -126,7 +131,7 @@ int NextClientApi::GetSupportedFeatures(ClientId client)
 
     if (version >= NextClientVersion{2, 6, 0})
     {
-        features |= (FEATURE_MATERIALS | FEATURE_ADVANCED_RADAR);
+        features |= (FEATURE_MATERIALS | FEATURE_ADVANCED_RADAR | FEATURE_EXTENDED_AMMO);
     }
 
     return features;
@@ -308,6 +313,7 @@ void NextClientApi::PlayerPostThinkHandler(ClientId client)
     if (!data.is_api_ready && data.is_using_nextclient)
     {
         data.is_api_ready = true;
+        client_ready_(client);
 
         amxx::ExecuteForward(forward_api_ready_, client);
     }

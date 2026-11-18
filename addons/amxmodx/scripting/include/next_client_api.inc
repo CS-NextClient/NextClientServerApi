@@ -82,7 +82,8 @@ enum eFeaturesFlags (<<= 1) {
     FEATURE_INVERT_MOUSE,
     // since Next Client v2.6.0
     NCL_FEATURE_MATERIALS,
-    NCL_FEATURE_ADVANCED_RADAR
+    NCL_FEATURE_ADVANCED_RADAR,
+    NCL_FEATURE_EXTENDED_AMMO
 }
 
 // Values must match NCLM_PLATFORM in nclm_proto.h

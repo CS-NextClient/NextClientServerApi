@@ -21,12 +21,17 @@ HealthNext::HealthNext(ServerEventsManager& server_events_manager, INextClientIn
 
 void HealthNext::ServerActivatedHandler(ServerActivatedEvent event)
 {
-    message_HealthNEx_ = RegUserMsgSafe("HealthNEx", -1);
+    RegisterUserMessage("HealthNEx", -1, message_HealthNEx_);
     message_Health_ = utils::GetUserMsgId("Health", &message_Health_);
 }
 
 void HealthNext::MessageBeginPostHandler(MessageBeginPostEvent event)
 {
+    if (!message_HealthNEx_.id)
+    {
+        return;
+    }
+
     NextClientVersion version;
     if (event.edict == nullptr || !next_client_info_.GetNextClientVersion(type_conversion::IndexOfEntity(event.edict), version))
     {
@@ -60,7 +65,7 @@ void HealthNext::MessageEndPostHandler()
     {
         should_send_health_ex_ = false;
 
-        MessageBegin(msg_save_dest_, message_HealthNEx_, msg_save_origin_, msg_save_ed_);
+        MessageBegin(msg_save_dest_, message_HealthNEx_.id, msg_save_origin_, msg_save_ed_);
         WriteInt(msg_save_hp_);
         MessageEnd();
     }

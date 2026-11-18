@@ -25,16 +25,16 @@ void DeathMsgWpnIcon::SetIconForNextMessage(
     int recipient_id
 )
 {
-    if (message_deathmsg_wpn_icon_ <= 0)
+    if (message_deathmsg_wpn_icon_.id <= 0)
         return;
 
     if (recipient_id != 0)
     {
-        MessageBegin(cssdk::MessageType::One, message_deathmsg_wpn_icon_, nullptr, type_conversion::EdictByIndex(recipient_id));
+        MessageBegin(cssdk::MessageType::One, message_deathmsg_wpn_icon_.id, nullptr, type_conversion::EdictByIndex(recipient_id));
     }
     else
     {
-        MessageBegin(cssdk::MessageType::All, message_deathmsg_wpn_icon_);
+        MessageBegin(cssdk::MessageType::All, message_deathmsg_wpn_icon_.id);
     }
     WriteString(sprite.c_str());
     WriteByte(frame);
@@ -48,5 +48,5 @@ void DeathMsgWpnIcon::SetIconForNextMessage(
 
 void DeathMsgWpnIcon::ServerActivatedHandler(ServerActivatedEvent server_activated_event)
 {
-    message_deathmsg_wpn_icon_ = RegUserMsgSafe("DeathMsgWpn", -1);
+    RegisterUserMessage("DeathMsgWpn", -1, message_deathmsg_wpn_icon_);
 }

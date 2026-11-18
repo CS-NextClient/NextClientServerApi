@@ -55,6 +55,7 @@ namespace
 
     std::vector<Message> g_Messages;
     std::map<std::string, int> g_MessageIds;
+    bool g_StringRegistrationConflict{};
     MaterialEntitySync* g_Materials{};
     std::array<bool, 16> g_Visible{};
 
@@ -315,6 +316,32 @@ namespace
         Require(g_Messages.back().bytes.size() == 192, "registration exactly fills user message");
         Require(fixture.strings.GetOrRegister(std::string(190, 'b')) == 0, "190-byte string rejected");
         Require(fixture.strings.GetOrRegister("next") == 2, "rejection does not consume string id");
+    }
+
+    void StringRegistrationConflict()
+    {
+        g_StringRegistrationConflict = true;
+        Fixture fixture;
+        g_StringRegistrationConflict = false;
+
+        ncl_entity::EntityTypeDescriptor descriptor;
+        descriptor.type_id = 254;
+        descriptor.fields.emplace_back(1, ncl_entity::FieldType::STRING_ID, ncl_entity::FieldTracking::MANUAL, nullptr);
+        fixture.sync.RegisterType(descriptor);
+        const auto visibility = ncl_entity::VisibilityReference::Broadcast();
+        const uint16_t string_id = fixture.strings.GetOrRegister("material");
+        const uint16_t empty = fixture.sync.Create(254, &fixture.edicts[2], {{1, uint16_t{0}}}, visibility);
+        Require(empty != 0 && g_Messages.size() == 1, "entity without a string can be sent without ncl_str_reg");
+        g_Messages.clear();
+
+        fixture.sync.Update(empty, 1, string_id);
+        fixture.Frame();
+        Require(g_Messages.empty(), "do not send an update that references an unavailable string registration");
+
+        const uint16_t entity = fixture.sync.Create(254, &fixture.edicts[3], {{1, string_id}}, visibility);
+        Require(entity != 0 && g_Messages.empty(), "do not send a create that references an unavailable string registration");
+        fixture.sync.Destroy(entity);
+        Require(g_Messages.empty(), "unsent entity is not recorded as visible");
     }
 
     void BindingAdmission()
@@ -749,10 +776,17 @@ MaterialEntitySync& GetMaterialNclEntitySync()
 
 namespace msg_ex
 {
-    int RegUserMsgSafe(const char* name, int)
+    void RegisterUserMessage(const char* name, int, UserMessageRegistration& registration)
     {
+        if (g_StringRegistrationConflict && std::strcmp(name, "ncl_str_reg") == 0)
+        {
+            registration = {0, true};
+            return;
+        }
+
+
         const int id = static_cast<int>(g_MessageIds.size()) + 1;
-        return g_MessageIds.emplace(name, id).first->second;
+        registration.id = g_MessageIds.emplace(name, id).first->second;
     }
     void MessageBegin(cssdk::MessageType type, int id, const float*, cssdk::Edict* recipient)
     {
@@ -801,6 +835,7 @@ int main(int argc, char** argv)
         {"native-float-cells", NativeFloatCells},
         {"invalid-index", InvalidIndex},
         {"registration-boundary", RegistrationBoundary},
+        {"string-registration-conflict", StringRegistrationConflict},
         {"binding-admission", BindingAdmission},
         {"parameter-admission", ParameterAdmission},
         {"stale-unbind", StaleUnbind},

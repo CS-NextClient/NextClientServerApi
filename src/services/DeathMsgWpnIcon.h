@@ -5,10 +5,11 @@
 #include <sigslot/signal.hpp>
 
 #include "server_events/ServerEventsManager.h"
+#include "utils/msg_ex.h"
 
 class DeathMsgWpnIcon : public sigslot::observer
 {
-    int message_deathmsg_wpn_icon_{};
+    msg_ex::UserMessageRegistration message_deathmsg_wpn_icon_;
 
 public:
     explicit DeathMsgWpnIcon(ServerEventsManager& server_events_manager);

@@ -3,11 +3,12 @@
 #include <sigslot/signal.hpp>
 
 #include "server_events/ServerEventsManager.h"
+#include "utils/msg_ex.h"
 
 class Miscellaneous : public sigslot::observer
 {
-    int message_set_fov_ex_{};
-    int message_invert_mouse_{};
+    msg_ex::UserMessageRegistration message_set_fov_ex_;
+    msg_ex::UserMessageRegistration message_invert_mouse_;
 
 public:
     explicit Miscellaneous(ServerEventsManager& server_events_manager);

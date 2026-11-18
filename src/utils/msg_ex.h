@@ -6,7 +6,14 @@
 
 namespace msg_ex
 {
-    int RegUserMsgSafe(const char* name, int size);
+    struct UserMessageRegistration
+    {
+        int id{};
+        bool name_conflict{};
+    };
+
+    void RegisterUserMessage(const char* name, int size, UserMessageRegistration& registration);
+    bool HasPendingUserMessageRegistrations();
 
     void MessageBegin(cssdk::MessageType msg_type, int msg_id, const float* origin = nullptr, cssdk::Edict* client = nullptr);
     void MessageBegin(cssdk::MessageType msg_type, int msg_id, const cssdk::Vector& origin, cssdk::Edict* client);

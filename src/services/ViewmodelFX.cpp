@@ -173,7 +173,13 @@ void ViewmodelFX::End()
         return;
     }
 
-    MessageBegin(cssdk::MessageType::One, message_viewmodelFX_, nullptr, type_conversion::EdictByIndex(client_id_));
+    if (!message_viewmodelFX_.id)
+    {
+        is_message_building_ = false;
+        return;
+    }
+
+    MessageBegin(cssdk::MessageType::One, message_viewmodelFX_.id, nullptr, type_conversion::EdictByIndex(client_id_));
 
     if (bit_state_reset_)
     {
@@ -223,5 +229,5 @@ void ViewmodelFX::End()
 
 void ViewmodelFX::ServerActivatedHandler(ServerActivatedEvent event)
 {
-    message_viewmodelFX_ = RegUserMsgSafe("ViewModelFx", -1);
+    RegisterUserMessage("ViewModelFx", -1, message_viewmodelFX_);
 }

@@ -33,12 +33,12 @@ void HudSprite::SendHudSprite(
     int render_mode
 )
 {
-    if (message_hud_sprite_ <= 0)
+    if (message_hud_sprite_.id <= 0)
     {
         return;
     }
 
-    MessageBegin(cssdk::MessageType::One, message_hud_sprite_, nullptr, type_conversion::EdictByIndex(client));
+    MessageBegin(cssdk::MessageType::One, message_hud_sprite_.id, nullptr, type_conversion::EdictByIndex(client));
     WriteByte(channel);
     WriteString(sprite_path);
     WriteByte(0);
@@ -77,12 +77,12 @@ void HudSprite::SendHudSpriteFullScreen(
     int render_mode
 )
 {
-    if (message_hud_sprite_ <= 0)
+    if (message_hud_sprite_.id <= 0)
     {
         return;
     }
 
-    MessageBegin(cssdk::MessageType::One, message_hud_sprite_, nullptr, type_conversion::EdictByIndex(client));
+    MessageBegin(cssdk::MessageType::One, message_hud_sprite_.id, nullptr, type_conversion::EdictByIndex(client));
     WriteByte(channel);
     WriteString(sprite_path);
     WriteByte(1);
@@ -101,10 +101,10 @@ void HudSprite::SendHudSpriteFullScreen(
 
 void HudSprite::ClearHudSprite(int client, int channel)
 {
-    if (message_hud_sprite_ <= 0)
+    if (message_hud_sprite_.id <= 0)
         return;
 
-    MessageBegin(cssdk::MessageType::One, message_hud_sprite_, nullptr, type_conversion::EdictByIndex(client));
+    MessageBegin(cssdk::MessageType::One, message_hud_sprite_.id, nullptr, type_conversion::EdictByIndex(client));
     WriteByte(channel);
     WriteString("");
     MessageEnd();
@@ -112,5 +112,5 @@ void HudSprite::ClearHudSprite(int client, int channel)
 
 void HudSprite::ServerActivatedHandler(ServerActivatedEvent event)
 {
-    message_hud_sprite_ = RegUserMsgSafe("HudSprite", -1);
+    RegisterUserMessage("HudSprite", -1, message_hud_sprite_);
 }

@@ -3,10 +3,11 @@
 #include <sigslot/signal.hpp>
 
 #include "server_events/ServerEventsManager.h"
+#include "utils/msg_ex.h"
 
 class HudSprite : public sigslot::observer
 {
-    int message_hud_sprite_{};
+    msg_ex::UserMessageRegistration message_hud_sprite_;
 
 public:
     explicit HudSprite(ServerEventsManager& server_events_manager);

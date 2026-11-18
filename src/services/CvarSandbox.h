@@ -5,13 +5,14 @@
 #include <sigslot/signal.hpp>
 
 #include "server_events/ServerEventsManager.h"
+#include "utils/msg_ex.h"
 #include "SandboxCvar.h"
 
 class CvarSandbox : public sigslot::observer
 {
     ServerEventsManager& server_events_manager_;
 
-    int message_sandbox_cvar_{};
+    msg_ex::UserMessageRegistration message_sandbox_cvar_;
     bool is_message_building_{};
 
 public:

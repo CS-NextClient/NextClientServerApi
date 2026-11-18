@@ -271,6 +271,10 @@ public cmd_ncl_get_supported_features(id) {
         }
     }
 
+    if (bitsum & NCL_FEATURE_EXTENDED_AMMO) {
+        add(result, charsmax(result), "NCL_FEATURE_EXTENDED_AMMO");
+    }
+
     log_to_file(LOG_FILE, "Result: %s", result);
     return PLUGIN_HANDLED;
 }

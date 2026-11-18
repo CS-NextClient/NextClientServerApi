@@ -16,7 +16,12 @@ Miscellaneous::Miscellaneous(ServerEventsManager& server_events_manager)
 
 void Miscellaneous::ClientSetFOV(ClientId client, int fov, float lerp_time)
 {
-    MessageBegin(cssdk::MessageType::One, message_set_fov_ex_, nullptr, type_conversion::EdictByIndex(client));
+    if (!message_set_fov_ex_.id)
+    {
+        return;
+    }
+
+    MessageBegin(cssdk::MessageType::One, message_set_fov_ex_.id, nullptr, type_conversion::EdictByIndex(client));
     WriteByte(fov & 0xFF);
     WriteFloat(lerp_time);
     MessageEnd();
@@ -24,13 +29,18 @@ void Miscellaneous::ClientSetFOV(ClientId client, int fov, float lerp_time)
 
 void Miscellaneous::ClientInvertMouse(ClientId client, bool invert_pitch, bool invert_yaw)
 {
-    MessageBegin(cssdk::MessageType::One, message_invert_mouse_, nullptr, type_conversion::EdictByIndex(client));
+    if (!message_invert_mouse_.id)
+    {
+        return;
+    }
+
+    MessageBegin(cssdk::MessageType::One, message_invert_mouse_.id, nullptr, type_conversion::EdictByIndex(client));
     WriteByte(static_cast<uint8_t>(invert_pitch) | static_cast<uint8_t>(invert_yaw) << 1);
     MessageEnd();
 }
 
 void Miscellaneous::ServerActivatedHandler(ServerActivatedEvent event)
 {
-    message_set_fov_ex_ = RegUserMsgSafe("SetFOVEx", -1);
-    message_invert_mouse_ = RegUserMsgSafe("InvertMouse", -1);
+    RegisterUserMessage("SetFOVEx", -1, message_set_fov_ex_);
+    RegisterUserMessage("InvertMouse", -1, message_invert_mouse_);
 }

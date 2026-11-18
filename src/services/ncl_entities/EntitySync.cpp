@@ -342,9 +342,9 @@ void EntitySync::SetAnchor(uint16_t entity_id, const VisibilityReference& visibi
 
 void EntitySync::ServerActivatedHandler(ServerActivatedEvent event)
 {
-    message_nsync_create_ = RegUserMsgSafe("nsync_create", -1);
-    message_nsync_update_ = RegUserMsgSafe("nsync_update", -1);
-    message_nsync_destroy_ = RegUserMsgSafe("nsync_destroy", -1);
+    RegisterUserMessage("nsync_create", -1, message_nsync_create_);
+    RegisterUserMessage("nsync_update", -1, message_nsync_update_);
+    RegisterUserMessage("nsync_destroy", -1, message_nsync_destroy_);
     next_entity_id_ = 1;
     last_processed_time_ = -1.0;
     entities_.clear();
@@ -583,7 +583,7 @@ bool EntitySync::SendEntityCreate(ClientId client, const SyncedEntity& entity)
 {
     auto type_it = types_.find(entity.type_id);
     cssdk::Edict* player = type_conversion::EdictByIndex(client);
-    if (message_nsync_create_ == 0 || message_nsync_update_ == 0 || !player || player->free || type_it == types_.end())
+    if (message_nsync_create_.id == 0 || message_nsync_update_.id == 0 || !player || player->free || type_it == types_.end())
     {
         return false;
     }
@@ -596,13 +596,14 @@ bool EntitySync::SendEntityCreate(ClientId client, const SyncedEntity& entity)
         return false;
     }
 
+    if (!string_registry_.EnsureSent(client, prepared.string_ids))
+    {
+        return false;
+    }
+
     return EntitySyncPackets::PublishCreate(
         prepared, entity.entity_id, client_visible_entities_[client], [&](const EntitySyncPackets::Result& packets) {
-            for (uint16_t id : packets.string_ids)
-            {
-                string_registry_.EnsureSent(client, id);
-            }
-            SendPackets(packets, player, message_nsync_create_, message_nsync_update_);
+            SendPackets(packets, player, message_nsync_create_.id, message_nsync_update_.id);
         }
     );
 }
@@ -611,7 +612,7 @@ void EntitySync::SendEntityUpdate(ClientId client, const SyncedEntity& entity, u
 {
     auto type_it = types_.find(entity.type_id);
     cssdk::Edict* player = type_conversion::EdictByIndex(client);
-    if (message_nsync_update_ == 0 || !player || player->free || type_it == types_.end())
+    if (message_nsync_update_.id == 0 || !player || player->free || type_it == types_.end())
     {
         return;
     }
@@ -625,16 +626,15 @@ void EntitySync::SendEntityUpdate(ClientId client, const SyncedEntity& entity, u
         return;
     }
 
-    for (uint16_t id : prepared.string_ids)
+    if (string_registry_.EnsureSent(client, prepared.string_ids))
     {
-        string_registry_.EnsureSent(client, id);
+        SendPackets(prepared, player, message_nsync_create_.id, message_nsync_update_.id);
     }
-    SendPackets(prepared, player, message_nsync_create_, message_nsync_update_);
 }
 
 void EntitySync::SendEntityDestroy(ClientId client, const SyncedEntity& entity)
 {
-    if (message_nsync_destroy_ == 0)
+    if (message_nsync_destroy_.id == 0)
     {
         return;
     }
@@ -645,7 +645,7 @@ void EntitySync::SendEntityDestroy(ClientId client, const SyncedEntity& entity)
         return;
     }
 
-    MessageBegin(cssdk::MessageType::One, message_nsync_destroy_, nullptr, player_edict);
+    MessageBegin(cssdk::MessageType::One, message_nsync_destroy_.id, nullptr, player_edict);
     WriteByte(entity.type_id);
     WriteUShort(entity.entity_id);
     MessageEnd();

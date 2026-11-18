@@ -5,13 +5,14 @@
 #include <cssdk/engine/edict.h>
 
 #include "server_events/ServerEventsManager.h"
+#include "utils/msg_ex.h"
 #include "INextClientInfo.h"
 
 class HealthNext : public sigslot::observer
 {
     INextClientInfo& next_client_info_;
 
-    int message_HealthNEx_{};
+    msg_ex::UserMessageRegistration message_HealthNEx_;
     int message_Health_{};
 
     bool should_send_health_ex_{};

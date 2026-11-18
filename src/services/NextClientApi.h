@@ -15,6 +15,7 @@
 class NextClientApi : public sigslot::observer, public INextClientInfo
 {
     std::unordered_map<ClientId, PlayerData> players_;
+    sigslot::signal<ClientId> client_ready_;
     int forward_api_ready_{};
     int forward_hwid_received_{};
     uint32_t nextclient_connect_count_{};
@@ -25,6 +26,7 @@ class NextClientApi : public sigslot::observer, public INextClientInfo
 public:
     explicit NextClientApi(ServerEventsManager& server_events_manager, NclmProtocol& nclm_protocol);
 
+    sigslot::signal<ClientId>& on_client_ready() noexcept;
     bool IsClientReady(ClientId client) override;
     NextClientUsing IsClientUsingNextClient(ClientId client);
     bool GetNextClientVersion(ClientId client, NextClientVersion& version_out) override;

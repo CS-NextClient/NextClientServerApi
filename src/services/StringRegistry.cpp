@@ -1,5 +1,7 @@
 #include "StringRegistry.h"
 
+#include <algorithm>
+
 #include <easylogging++.h>
 
 #include <core/type_conversion.h>
@@ -75,6 +77,20 @@ void StringRegistry::EnsureSent(ClientId client, uint16_t string_id)
     SendRegistration(client, string_id, it->second);
 }
 
+bool StringRegistry::EnsureSent(ClientId client, const std::vector<uint16_t>& string_ids)
+{
+    if (!message_str_reg_.id)
+    {
+        return std::none_of(string_ids.begin(), string_ids.end(), [](uint16_t id) { return id != 0; });
+    }
+
+    for (uint16_t id : string_ids)
+    {
+        EnsureSent(client, id);
+    }
+    return true;
+}
+
 void StringRegistry::EnsureSentForAll(uint16_t string_id)
 {
     if (string_id == 0)
@@ -100,7 +116,7 @@ void StringRegistry::EnsureSentForAll(uint16_t string_id)
 
 void StringRegistry::ServerActivatedHandler(ServerActivatedEvent event)
 {
-    message_str_reg_ = RegUserMsgSafe("ncl_str_reg", -1);
+    RegisterUserMessage("ncl_str_reg", -1, message_str_reg_);
 
     string_to_id_.clear();
     id_to_value_.clear();
@@ -120,7 +136,7 @@ void StringRegistry::ClientConnectingHandler(ClientConnectingEvent event)
 
 void StringRegistry::SendRegistration(ClientId client, uint16_t string_id, const std::string& str)
 {
-    if (message_str_reg_ <= 0)
+    if (message_str_reg_.id <= 0)
     {
         return;
     }
@@ -131,7 +147,7 @@ void StringRegistry::SendRegistration(ClientId client, uint16_t string_id, const
         return;
     }
 
-    MessageBegin(cssdk::MessageType::One, message_str_reg_, nullptr, player_edict);
+    MessageBegin(cssdk::MessageType::One, message_str_reg_.id, nullptr, player_edict);
     WriteUShort(string_id);
     WriteString(str.c_str());
     MessageEnd();

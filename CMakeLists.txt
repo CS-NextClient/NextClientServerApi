@@ -142,6 +142,14 @@ add_library(${PROJECT_NAME} SHARED
         src/services/ncl_entities/MaterialEntitySync.cpp
         src/services/StringRegistry.h
         src/services/StringRegistry.cpp
+        src/services/hud_messages.cpp
+        src/services/ExtendedArmor.cpp
+        src/services/game_ammo.cpp
+        src/services/game_ammo.h
+        src/services/ExtendedAmmo.cpp
+        src/services/ExtendedAmmo.h
+        src/services/extended_ammo_state.h
+        src/services/extended_ammo_state.cpp
         src/services/HealthNext.h
         src/services/HealthNext.cpp
         src/services/NextClientApi.h
@@ -225,6 +233,27 @@ if (NEXTCLIENTAPI_BUILD_TESTS)
         message(FATAL_ERROR "Set both NEXTCLIENTAPI_PAWN_COMPILER and NEXTCLIENTAPI_PAWN_INCLUDE_DIR for Pawn verification")
     endif ()
 
+    add_executable(extended-ammo-tests tests/ExtendedAmmoTests.cpp
+            src/services/extended_ammo_state.cpp)
+    target_include_directories(extended-ammo-tests PRIVATE src)
+    add_test(NAME extended-ammo COMMAND extended-ammo-tests)
+
+    add_executable(extended-ammo-delivery-tests tests/ExtendedAmmoDeliveryTests.cpp
+            src/services/NextClientApi.cpp
+            src/services/NextClientVersion.cpp
+            src/services/ExtendedArmor.cpp
+            src/services/ExtendedAmmo.cpp
+            src/services/extended_ammo_state.cpp
+            src/services/CvarSandbox.cpp
+            src/services/Miscellaneous.cpp
+            src/utils/msg_ex.cpp)
+    target_include_directories(extended-ammo-delivery-tests PRIVATE src deps/openssl/include deps/goldsrc/core/include
+            deps/goldsrc/cssdk/include deps/goldsrc/metamod/include deps/goldsrc/amxmodx/include)
+    target_compile_definitions(extended-ammo-delivery-tests PRIVATE HAS_CSSDK_LIB HAS_METAMOD_LIB HAS_MHOOKS_LIB
+            HAS_AMXX_LIB USE_METAMOD NOMINMAX _CRT_SECURE_NO_WARNINGS ELPP_THREAD_SAFE ELPP_DISABLE_DEFAULT_CRASH_HANDLING ELPP_NO_DEFAULT_LOG_FILE)
+    target_link_libraries(extended-ammo-delivery-tests PRIVATE Pal::Sigslot kangaru::kangaru easyloggingpp::easyloggingpp)
+    add_test(NAME extended-ammo-delivery COMMAND extended-ammo-delivery-tests)
+
     add_executable(material-visibility-tests tests/MaterialVisibilityPolicyTests.cpp)
     target_include_directories(material-visibility-tests PRIVATE src)
     add_test(NAME material-visibility-policy COMMAND material-visibility-tests)
@@ -252,7 +281,7 @@ if (NEXTCLIENTAPI_BUILD_TESTS)
             ELPP_THREAD_SAFE ELPP_DISABLE_DEFAULT_CRASH_HANDLING ELPP_NO_DEFAULT_LOG_FILE)
     target_link_libraries(material-entity-sync-tests PRIVATE Pal::Sigslot kangaru::kangaru easyloggingpp::easyloggingpp)
     foreach (scenario IN ITEMS repeated-preset-snapshot recipient-routing recipient-compatibility native-float-cells
-            invalid-index registration-boundary binding-admission parameter-admission
+            invalid-index registration-boundary string-registration-conflict binding-admission parameter-admission
             stale-unbind unbind-admission sync-identity same-identity reuse-before-bind reuse-before-param reuse-after-bind reuse-after-param
             ownership-new-bind ownership-new-param ownership-new-clear ownership-new-unbind ownership-new-enable ownership-new-disable ownership-new-refresh
             ownership-same-bind ownership-same-param ownership-same-clear ownership-same-unbind ownership-same-enable ownership-same-disable ownership-same-refresh

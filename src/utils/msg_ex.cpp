@@ -1,31 +1,106 @@
 #include "msg_ex.h"
 
+#include <array>
+#include <cstring>
+
+#include <core/rehlds_api.h>
+#include <core/strings/compare.h>
 #include <easylogging++.h>
 
 #include <metamod/engine.h>
 #include <metamod/utils.h>
-#include <core/type_conversion.h>
 
 using namespace metamod;
-using namespace core;
+
+namespace
+{
+    constexpr int kRegistrationBytes = 3 + 16; // svc_newusermsg, ID, size and the fixed-length name.
+    constexpr int kUserMessageIdLimit = 256;
+    constexpr uint8_t kVariableSizeByte = 0xff;
+
+    struct PendingRegistrations
+    {
+        std::array<uint8_t, kUserMessageIdLimit * kRegistrationBytes> bytes;
+        int size;
+
+        PendingRegistrations()
+        {
+            cssdk::SizeBuf buffer{"user registrations", 0, bytes.data(), static_cast<int>(bytes.size()), 0};
+            core::rehlds_api::Funcs()->send_user_reg(&buffer);
+            size = buffer.cur_size;
+        }
+    };
+}
 
 namespace msg_ex
 {
-    int RegUserMsgSafe(const char* name, int size)
+    void RegisterUserMessage(const char* name, int size, UserMessageRegistration& registration)
     {
-        int message_id = utils::GetUserMsgId(name);
-
-        if (message_id == 0)
+        if (registration.name_conflict)
         {
-            message_id = engine::RegUserMessage(name, size);
+            return;
         }
 
-        if (message_id == 0)
+        const auto conflicts = [&](const char* existing_name, int existing_id, int existing_size) {
+            return existing_name && core::str::ICompare(existing_name, name) == 0 &&
+                   (existing_id != registration.id || existing_size != size || std::strcmp(existing_name, name) != 0);
+        };
+
+        const PendingRegistrations pending;
+        bool name_conflict = false;
+        for (int offset = 0; !name_conflict && offset < pending.size; offset += kRegistrationBytes)
         {
-            LOG(ERROR) << "Unable to register message " << name;
+            const auto* entry = pending.bytes.data() + offset;
+            const int pending_size = entry[2] == kVariableSizeByte ? -1 : entry[2];
+            name_conflict = conflicts(reinterpret_cast<const char*>(entry + 3), entry[1], pending_size);
+        }
+        for (int id = static_cast<int>(cssdk::SvcMessage::StartOfUserMessages); !name_conflict && id < kUserMessageIdLimit; ++id)
+        {
+            int existing_size = 0;
+            const char* existing_name = utils::GetUserMsgName(id, &existing_size);
+            name_conflict = conflicts(existing_name, id, existing_size);
         }
 
-        return message_id;
+        if (!name_conflict)
+        {
+            int existing_size = 0;
+            const int existing_id = utils::GetUserMsgId(name, &existing_size);
+            if (existing_id)
+            {
+                if (existing_id == registration.id && existing_size == size)
+                {
+                    return;
+                }
+            }
+            else
+            {
+                cssdk::EngineFunctions* engine = nullptr;
+                utils::GetHookTables(&engine, nullptr, nullptr);
+                const int id = engine->reg_user_message(name, size);
+                if (!id)
+                {
+                    registration.id = 0;
+                    LOG(WARNING) << "Unable to register message " << name;
+                    return;
+                }
+
+                // ReHLDS queues a registration only for a new ID. An older direct registration can be absent from Metamod.
+                const bool valid_id = id == registration.id || PendingRegistrations{}.size == pending.size + kRegistrationBytes;
+                if (valid_id && utils::GetUserMsgId(name, &existing_size) == id && existing_size == size)
+                {
+                    registration.id = id;
+                    return;
+                }
+            }
+        }
+
+        registration = {0, true};
+        LOG(WARNING) << "User message name already reserved: " << name;
+    }
+
+    bool HasPendingUserMessageRegistrations()
+    {
+        return PendingRegistrations{}.size != 0;
     }
 
     void MessageBegin(cssdk::MessageType msg_type, int msg_id, const float* origin, cssdk::Edict* client)

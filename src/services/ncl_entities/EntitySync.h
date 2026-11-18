@@ -12,15 +12,16 @@
 #include "services/StringRegistry.h"
 #include "services/INextClientInfo.h"
 #include "services/nclm_protocol/NclmProtocol.h"
+#include "utils/msg_ex.h"
 
 class EntitySync : public sigslot::observer
 {
     StringRegistry& string_registry_;
     INextClientInfo& next_client_api_;
 
-    int message_nsync_create_{};
-    int message_nsync_update_{};
-    int message_nsync_destroy_{};
+    msg_ex::UserMessageRegistration message_nsync_create_;
+    msg_ex::UserMessageRegistration message_nsync_update_;
+    msg_ex::UserMessageRegistration message_nsync_destroy_;
 
     uint32_t next_entity_id_ = 1;
 

@@ -39,6 +39,69 @@ A material synchronization owner is identified by sync ID, entity type, edict po
 
 Generic `EntitySync` delivery requires a known client version of at least 2.5.0 and its first-frame state. It does not use `IsClientReady` as a separate delivery gate. Clients without a handler for the material type ignore that type. `MaterialEntitySync` owns the separate through-wall packing policy: the recipient must be ready and version 2.6.0 or newer, and the current source, drawn entity, and packing host identities must remain valid. Test these policies separately rather than applying the packing gate to generic packet delivery.
 
-## Scope and conventions
+## Code review
 
-Preserve existing line endings and format only touched code. Write comments and maintained Markdown documentation in English with American spelling; translations use matching `.ru.md` files. Keep comments concise and explain constraints rather than restating code. Keep protocol state with its owner and lifecycle. Add production behavior only when a reproducing test proves the need.
+Read the applicable directory rules and establish the comparison base before reviewing a branch. Trace affected callers, state owners, and consumers outside the diff. Historical sessions can explain a constraint. Verify that the constraint applies to the checkout under review.
+
+Cover the areas affected by the change.
+
+- **Lifetime and ordering.** Check AMX Mod X attach, plugin loading, server activation and map changes, client disconnect and slot reuse, and module detach. Trace hook and signal registration, cleanup, callback ordering, and any references that can outlive a player or entity.
+- **ABI and public contracts.** Check 32-bit layouts, pointer depth, calling conventions, callback signatures, and return values at AMX Mod X, Metamod, ReHLDS, and ReGameDLL boundaries. For Pawn natives and forwards, trace the public `.inc` declaration, native registration, argument decoding, and plugin callers.
+- **Message delivery.** Trace the server producer, serialization, transport, and NextClient handler. Check the actual recipients, reliability, send order, capability gates, and stock message behavior. For entity synchronization, check the reconstructed state for each affected recipient across first frame, late join, visibility changes, reconnect, and removal. Apply [Native and wire contracts](#native-and-wire-contracts) where they govern the change.
+- **Ownership and reuse.** Identify the owner of mutable state. Check for an existing helper in the STL, the server SDK, or project utilities before adding one. Keep shared policy with its owner and use names that describe what an API does.
+- **Project conventions.** Check naming, API shape, dependencies, comments, and formatting against the root and local rules. Keep style changes within the affected code.
+- **Verification.** Use a current CMake configuration and verify the affected targets and consumers. For a reported defect, use a test that exercises the failure scenario where practical. Distinguish build, test, installation, and runtime evidence.
+
+After applying review fixes, check the final diff against the parent of the commit under review in a separate pass. For a convention violation, cite the affected line and rule. For each new helper or class, check existing implementations and identify the behavior that requires separate code.
+
+A behavioral finding identifies the trigger, incorrect result, and precise code location. Support it with the actual call path or a reproducing test. Report a candidate as a confirmed defect only when its preconditions can occur. State any open questions, the checks performed, and the relevant coverage limits.
+
+## Conventions
+
+Keep directory-specific instructions in an `AGENTS.md` beside the affected code. Use local instructions to supplement the root rules.
+
+**Documentation.** Keep maintained guides, references, and test procedures under [`docs/`](docs/). Write the English originals in American English and link each translation to its counterpart in a matching `.ru.md` file. Keep [`README.md`](README.md) as the project entry point. Keep each prose paragraph on one source line and preserve structural line breaks in lists, tables, code, and diagrams.
+
+Give each maintained document a clear reader task. Architecture guides describe actual modules and their interactions. Workflow guides explain prerequisites, steps, outputs, and interpretation. References define public APIs, formats, and observable behavior. Test procedures define actions and acceptance criteria. Keep implementation details and source-editing rules in the applicable `AGENTS.md`. Link to the document that owns a contract. When moving a topic, update both language versions, inbound links, and section anchors. Use Mermaid when it clarifies module interactions or data flow. Keep labels and structure in sync across translations.
+
+Write Russian translations in natural technical prose with short sentences and concrete verbs. Use established terms consistently and explain unfamiliar terms on first use. Preserve commands, identifiers, numeric limits, and conditions.
+
+**Naming.** Use `CamelCase` for C++ methods and functions, `Module_Function` for public global feature functions, and the subsystem's naming within its namespace. Use `g_CamelCase` for globals, `kCamelCase` for `constexpr` constants with acronyms written as words, `snake_case` for locals, and `_t` for typedefs. Use `CamelCase` for callback aliases declared with `using`. Simple accessors use `get_x()`, `is_x()`, `are_x()`, or `should_x()`. Operations that change state use `CamelCase`, such as `SetX()` and `RemoveX()`. Preserve external API names and published Pawn native and forward names.
+
+**File names.** Use `CamelCase` for C++ files organized around a primary class, struct, or enum. Keep related types together when one is the main type. Use `snake_case` for C++ files that expose free functions.
+
+**Predicates.** Use `Is` for an answer read from known state, `Check` when answering performs work, and `Ensure` when the operation establishes a condition and reports success. Third-person verbs such as `Contains` or `Blocks` already express a predicate. Use a name that signals any loading or computation an accessor performs.
+
+**Comments.** Write concise comments in American English. Explain ordering requirements, workarounds, invariants that span modules, and external API behavior where the code alone cannot express them. Document a function's own guarantees or correctness requirements. Keep each fact in one place. Use the commit message to explain the purpose of the change.
+
+**Declarations.** Use `#pragma once`. Use empty braces for zero-valued member defaults and `=` for nonzero or named member defaults. Use `=` for local initialization. Use `const` where it enforces an invariant, pointers and references to `const` for read-only access, and `const` for read-only member functions. Prefer explicit types and reserve `auto` for iterators and verbose types. Reserve C-style casts for numeric conversions. Use `reinterpret_cast` for pointer reinterpretation and `memcpy` for copying object representations when appropriate. Brace control-flow blocks. Place file-scope constants in an anonymous namespace. Include the corresponding header first, then standard library, external, and project headers. Resolve project include paths from the configured include roots, such as `src/` and `include/`. Avoid parent-relative includes.
+
+**Function definitions.** Prefer defining functions declared in headers in their corresponding `.cpp` files. Keep definitions available in headers when callers need them for template instantiation or constant evaluation.
+
+**Code layout.** Place type declarations and definitions before function definitions at file or namespace scope, including anonymous namespaces. Separate setup, control flow, result handling, and returns with blank lines when they form distinct blocks. Use multiple lines for nonempty function bodies and control-flow blocks. Wrap calls, signatures, and aggregate initializers by argument or element when this improves readability. Follow the root [`.clang-format`](.clang-format) for indentation and braces.
+
+**Class member order.** Use this order and omit empty groups.
+
+1. Public nested types.
+2. Private nested types.
+3. Private nonstatic variables.
+4. Private static variables.
+5. Public variables, including static variables.
+6. Public nonstatic methods, including constructors and destructors.
+7. Private nonstatic methods.
+8. Private static methods.
+9. Public static methods.
+
+Repeat access labels as needed. Place a static constant used by a member type, such as an array bound, before its first use and explain the exception with a short comment. When reorganizing a class, preserve the relative order of nonstatic fields and virtual methods to preserve object layout, construction order, and the virtual interface.
+
+**API shape.** Group related types, functions, and constants in subsystem namespaces. Keep mutable state with the class that owns and resets it. Group related classes in one header when they have a common owner. Within a subsystem namespace, use function names without a redundant subsystem prefix. Keep Pawn declarations in [`addons/amxmodx/scripting/include/`](addons/amxmodx/scripting/include/) consistent with native registration and implementation. When changing a network message, verify compatibility with the NextClient versions that can receive it and follow [Native and wire contracts](#native-and-wire-contracts).
+
+**Changes.** Keep changes focused and format only touched lines. Prefer a deterministic fix when the code establishes the cause. Treat an impossible internal state as an invariant violation. Add production behavior only when a reproducing test proves the need.
+
+## Traps
+
+- Preserve each edited file's existing line endings and encoding. Whole-file normalization makes unrelated changes harder to review.
+- Use the existing SDK declarations and access layers under [`deps/goldsrc/`](deps/goldsrc/) for engine and game DLL types, functions, and hooks. Keep ABI declarations at the SDK boundary.
+- The module's source list in [`CMakeLists.txt`](CMakeLists.txt) is explicit. Add each new module `.cpp` to the target and add it to affected test targets that compile the production code directly.
+- CMake generates [`amxx/config.h`](deps/goldsrc/amxmodx/include/amxx/config.h) and [`metamod/config.h`](deps/goldsrc/metamod/include/metamod/config.h) in the source tree. Make intentional configuration changes in the CMake settings or the corresponding `config.h.in` templates and check generated file diffs after configure.
+- The default build includes `INSTALL_ALL` through `BUILD_AND_INSTALL_ALL`. That target copies the module when `nextclientapi_amxx_COPY_TO_PATH` is set. Build the explicit `nextclientapi_amxx` target for verification without installation.

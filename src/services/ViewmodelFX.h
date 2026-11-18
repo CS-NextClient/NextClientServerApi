@@ -5,6 +5,7 @@
 #include <cssdk/common/const.h>
 
 #include "server_events/ServerEventsManager.h"
+#include "utils/msg_ex.h"
 
 class ViewmodelFX : public sigslot::observer
 {
@@ -30,7 +31,7 @@ class ViewmodelFX : public sigslot::observer
 
     ServerEventsManager& server_events_manager_;
 
-    int message_viewmodelFX_{};
+    msg_ex::UserMessageRegistration message_viewmodelFX_;
     ClientId client_id_{};
     int bit_state_set_{};
     int bit_state_reset_{};
