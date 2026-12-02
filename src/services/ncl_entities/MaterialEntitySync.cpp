@@ -11,6 +11,8 @@
 
 #include <core/type_conversion.h>
 
+#include "services/INextClientAPI.h"
+
 using namespace ncl_entity;
 using namespace core;
 
@@ -424,9 +426,8 @@ bool MaterialEntitySync::CheckRecipient(cssdk::Edict* host) const
         return false;
     }
     const int client = type_conversion::IndexOfEntity(host);
-    NextClientVersion version;
-    return next_client_info_.IsClientReady(client) && next_client_info_.GetNextClientVersion(client, version) &&
-           version >= NextClientVersion{2, 6, 0};
+
+    return next_client_info_.IsClientReady(client) && (next_client_info_.GetSupportedFeatures(client) & FEATURE_MATERIALS_V1);
 }
 
 cssdk::qboolean MaterialEntitySync::PackPre(

@@ -37,7 +37,7 @@ The wire schema is explicit in `include/nextclientapi_amxx/ncl_entity` and the c
 
 A material synchronization owner is identified by sync ID, entity type, edict pointer, and edict serial number. Check the complete identity with `EntitySync::IsBoundTo` before mutation, destruction, or visibility changes. Numeric IDs can be recycled and do not establish ownership by themselves.
 
-Generic `EntitySync` delivery requires a known client version of at least 2.5.0 and its first-frame state. It does not use `IsClientReady` as a separate delivery gate. Clients without a handler for the material type ignore that type. `MaterialEntitySync` owns the separate through-wall packing policy: the recipient must be ready and version 2.6.0 or newer, and the current source, drawn entity, and packing host identities must remain valid. Test these policies separately rather than applying the packing gate to generic packet delivery.
+Generic `EntitySync` delivery requires a known client version of at least 2.5.0 and its first-frame state. It does not use `IsClientReady` as a separate delivery gate. Clients without a handler for the material type ignore that type. `MaterialEntitySync` owns the separate through-wall packing policy: the recipient must be ready and support materials V1, and the current source, drawn entity, and packing host identities must remain valid. Test these policies separately rather than applying the packing gate to generic packet delivery.
 
 ## Code review
 

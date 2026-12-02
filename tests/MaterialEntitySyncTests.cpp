@@ -14,6 +14,7 @@
 #include <metamod/gamedll_hooks.h>
 
 #include "fakes/RehldsServer.h"
+#include "services/INextClientAPI.h"
 #include "services/ncl_entities/MaterialEntitySync.h"
 #include "utils/msg_ex.h"
 #include "natives/material.cpp"
@@ -75,6 +76,7 @@ namespace
             bool known = true;
             bool ready = true;
             NextClientVersion version{2, 6, 0};
+            int features = FEATURE_MATERIALS_V1;
         };
 
         std::array<State, 16> clients{};
@@ -88,9 +90,9 @@ namespace
         {
             return clients.at(client).ready;
         }
-        int GetSupportedFeatures(ClientId) override
+        int GetSupportedFeatures(ClientId client) override
         {
-            return 0;
+            return clients.at(client).features;
         }
     };
 
@@ -697,9 +699,11 @@ namespace
     {
         Fixture fixture(6, false);
         fixture.client.clients[3].ready = false;
-        fixture.client.clients[4].version = NextClientVersion{2, 5, 0};
-        fixture.client.clients[5].version = NextClientVersion{2, 4, 0};
+        fixture.client.clients[4].features = FEATURE_ADVANCED_RADAR;
+        fixture.client.clients[5].version = NextClientVersion{2, 5, 0};
+        fixture.client.clients[5].features = 0;
         fixture.client.clients[6].known = false;
+        fixture.client.clients[6].features = 0;
         cssdk::Edict* entity = &fixture.edicts[7];
         entity->vars.model_index = 1;
         Require(fixture.materials.Bind(entity, "preset", "material"), "through-wall source has a binding");
@@ -713,7 +717,7 @@ namespace
         };
         for (int client = 1; client <= 6; ++client)
         {
-            Require(authorized(client) == (client <= 2), "only ready known version-2.6 recipients receive the visibility override");
+            Require(authorized(client) == (client <= 2), "only ready recipients with materials V1 receive the visibility override");
         }
         fixture.client.clients[3].ready = true;
         Require(authorized(3), "readiness transition enables a compatible recipient");

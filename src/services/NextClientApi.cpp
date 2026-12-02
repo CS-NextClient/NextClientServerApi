@@ -131,7 +131,7 @@ int NextClientApi::GetSupportedFeatures(ClientId client)
 
     if (version >= NextClientVersion{2, 6, 0})
     {
-        features |= (FEATURE_MATERIALS | FEATURE_ADVANCED_RADAR | FEATURE_EXTENDED_AMMO);
+        features |= (FEATURE_MATERIALS_V1 | FEATURE_ADVANCED_RADAR | FEATURE_EXTENDED_AMMO);
     }
 
     return features;
