@@ -61,7 +61,10 @@ enum eSandboxCvar
     SC_camera_movement_interp,
     SC_cl_bob_camera,
     SC_viewmodel_lag_style,
-    SC_hud_deathnotice_max
+    SC_hud_deathnotice_max,
+    // since Next Client v2.6.0
+    SC_hud_color_blend,
+    SC_hud_color
 }
 
 enum eNclUsing {
