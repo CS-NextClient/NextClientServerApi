@@ -58,6 +58,8 @@ public ncl_client_api_ready(id) {
 | fov_lerp | 0 | No (use ncl_setfov instead) | FOV interpolation time in seconds. |
 | hud_deathnotice_max | 5 | Yes | The maximum number of killfeed entries that can be displayed. |
 | hud_deathnotice_old | 0 | No | Enable the old style of killfeed. |
+| hud_color_blend | 0 | Yes | HUD blending. `0` uses standard additive blending and preserves brightness changes. `1` uses alpha blending. |
+| hud_color | 255 160 0 255 | Yes | HUD color as `"r g b a"` with channels from 0 to 255. Alpha controls the strength of the additive effect or the opacity of alpha blending. |
 
 
 ## Building
