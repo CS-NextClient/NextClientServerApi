@@ -1,4 +1,5 @@
 #pragma once
+
 #include <cssdk/public/rehlds.h>
 
 namespace sv_events
@@ -9,6 +10,7 @@ namespace sv_events
     void ClientConnectedHandler(cssdk::ReHookClientConnected* hookchain, cssdk::IGameClient* client);
 
     cssdk::qboolean ClientConnectPostMetamodHandler(cssdk::Edict* client, const char* name, const char* address, char* reject_reason);
+    void ClientCommandPreMetamodHandler(cssdk::Edict* player);
     void ClientDisconnectPostMetamodHandler(cssdk::Edict* client);
     void ClientPutInServerPostMetamodHandler(cssdk::Edict* client);
     void PlayerPostThinkPostMetamodHandler(cssdk::Edict* client);

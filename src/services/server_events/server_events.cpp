@@ -1,7 +1,7 @@
 #include "server_events.h"
 
-#include <metamod/api.h>
 #include <core/type_conversion.h>
+#include <metamod/api.h>
 
 #include "ServerEventsManager.h"
 
@@ -68,6 +68,18 @@ namespace sv_events
 
         ServerEventsManager::instance_->ClientConnectPostHandler(client, name, address);
         RETURN_META_VALUE(metamod::Result::Ignored, result);
+    }
+
+    void ClientCommandPreMetamodHandler(cssdk::Edict* player)
+    {
+        ClientCommandEvent event = {player};
+
+        if (ServerEventsManager::instance_)
+        {
+            ServerEventsManager::instance_->client_command_(event);
+        }
+
+        RETURN_META(event.handled ? metamod::Result::Supercede : metamod::Result::Ignored);
     }
 
     void ClientDisconnectPostMetamodHandler(cssdk::Edict* client)

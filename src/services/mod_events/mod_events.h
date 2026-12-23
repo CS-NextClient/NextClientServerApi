@@ -1,8 +1,11 @@
 #pragma once
-#include <mhooks/reapi.h>
+
+#include <cssdk/public/regamedll/regamedll_api.h>
 
 namespace mod_events
 {
+    void RestartRoundHook(cssdk::ReHookGameRulesRestartRound* hookchain);
+
     cssdk::qboolean AddPlayerItemHook(
         cssdk::ReHookPlayerAddPlayerItem* hookchain,
         cssdk::PlayerBase* player,

@@ -4,6 +4,17 @@
 
 namespace mod_events
 {
+    void RestartRoundHook(cssdk::ReHookGameRulesRestartRound* hookchain)
+    {
+        if (ModEventsManager::instance_)
+        {
+            // Expire the previous round before plugins configure the next one.
+            ModEventsManager::instance_->restart_round_();
+        }
+
+        hookchain->CallNext();
+    }
+
     cssdk::qboolean AddPlayerItemHook(
         cssdk::ReHookPlayerAddPlayerItem* hookchain,
         cssdk::PlayerBase* player,

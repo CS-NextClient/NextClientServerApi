@@ -1,5 +1,8 @@
 #pragma once
+
 #include <string>
+
+#include "ClientFeatures.h"
 #include "module_types.h"
 #include "nclm_proto.h"
 
@@ -21,4 +24,10 @@ struct PlatformReceivedEvent
 {
     ClientId client_id;
     NCLM_PLATFORM platform;
+};
+
+struct ClientFeaturesEvent
+{
+    ClientId client_id;
+    ClientFeatures features;
 };

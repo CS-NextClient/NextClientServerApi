@@ -82,7 +82,7 @@ enum eFeaturesFlags (<<= 1) {
     FEATURE_INVERT_MOUSE,
     // since Next Client v2.6.0
     NCL_FEATURE_MATERIALS_V1,
-    NCL_FEATURE_ADVANCED_RADAR,
+    NCL_FEATURE_ADVANCED_RADAR_V1,
     NCL_FEATURE_EXTENDED_AMMO
 }
 
@@ -162,11 +162,13 @@ native eNclUsing:ncl_is_using_nextclient(id);
 native bool:ncl_get_nextclient_version(id, &major = 0, &minor = 0, &patch = 0);
 
 /**
- * Checks which features of nextclient are supported by the player
+ * Returns the current feature mask for the player. Clients advertise
+ * advanced_radar_v1 independently of their version.
+ * The mask can change during play.
  *
  * @param id        Client index
  *
- * @return          Member of eFeaturesFlags enum
+ * @return          Bit mask of eFeaturesFlags values
  */
 native eFeaturesFlags:ncl_get_supported_features(id);
 
@@ -401,13 +403,12 @@ native ncl_precache_sound(const filepath[], const ncl_filepath[]);
  * - audio files can only be uploaded to the 'sound/' directory;
  * - spr files can NOT override standard sprites
  *
- * @param filepath_server   Path to the file on server (regarding the cstrike/ directory)
- * @param filepath_client   Path to the file on client (regarding the cstrike/ directory)
+ * @param filepath_client   Logical path on the client, relative to cstrike/.
+ * @param filepath_server   Source file on the server, relative to cstrike/.
  *
- * @noreturn
- * @error                If called outside of the plugin_precache() forward, an error is thrown.
+ * @return                  True if the resource was registered.
  */
-native ncl_upload_file(const filepath_server[], const filepath_client[]);
+native ncl_upload_file(const filepath_client[], const filepath_server[]);
 
 stock ncl_upload_hudtxt(const filepath_server[])
 {
@@ -639,3 +640,119 @@ native ncl_mat_param(entity, const texture[], const name[], Float:value);
  * @return              1 on success, 0 if the arguments are invalid
  */
 native ncl_mat_param_all(entity, const name[], Float:value);
+
+#define NCL_RADAR_ALL 0
+#define NCL_RADAR_MAX_SPRITES 64
+
+#define NCL_RADAR_PLAY_LOOP 0
+#define NCL_RADAR_PLAY_ONCE 1
+#define NCL_RADAR_PLAY_ONCE_HIDE 2
+
+#define NCL_RADAR_FOLLOW_NONE 0
+#define NCL_RADAR_FOLLOW_POSITION 1
+#define NCL_RADAR_FOLLOW_ANGLES 2
+#define NCL_RADAR_FOLLOW_BOTH 3
+
+#define NCL_RADAR_COLOR_SELF 0
+#define NCL_RADAR_COLOR_T 1
+#define NCL_RADAR_COLOR_CT 2
+
+#define NCL_RADAR_NAMES_LOCAL 0
+#define NCL_RADAR_NAMES_HIDE 1
+#define NCL_RADAR_NAMES_SHOW 2
+
+#define NCL_RADAR_SIGNAL_NORMAL 0
+#define NCL_RADAR_SIGNAL_NO_PLAYERS 1
+#define NCL_RADAR_SIGNAL_INTERFERENCE 2
+
+#define NCL_RADAR_UNITS_WORLD 0
+#define NCL_RADAR_UNITS_RELATIVE 1
+#define NCL_RADAR_LAYER_BELOW 0
+#define NCL_RADAR_LAYER_ABOVE 1
+
+/**
+ * Radar controls. Use a connected player index or NCL_RADAR_ALL for current and future players.
+ * Settings made for one player expire on a change of team or observer mode.
+ * Mutators return true when accepted. Clients with NCL_FEATURE_ADVANCED_RADAR_V1 receive the initial state once the API is ready.
+ */
+
+// Use NCL_RADAR_NAMES_* for names. A zero span in world units removes that bound.
+native bool:ncl_radar_set_policy(index, names, Float:min_span = 0.0, Float:max_span = 0.0);
+
+// Both loss modes keep the team border. NCL_RADAR_SIGNAL_NORMAL restores the signal.
+native bool:ncl_radar_set_signal(index, mode, bool:show_self = false);
+
+// Override a visible player's marker on the recipient's radar. RGB channels range from 0 to 255.
+native bool:ncl_radar_set_player_color(index, player, red, green, blue);
+native bool:ncl_radar_clear_player_color(index, player);
+
+// Player colors override NCL_RADAR_COLOR_SELF (including the observed player) and NCL_RADAR_COLOR_T / CT.
+native bool:ncl_radar_set_team_color(index, team, red, green, blue);
+native bool:ncl_radar_clear_team_color(index, team);
+
+// Reveal positions of living opponents to this recipient, including outside the PVS.
+native bool:ncl_radar_set_enemies(index, bool:show);
+
+// Override the visibility of one connected player for the recipient. Show reveals live positions outside the PVS.
+// Signal loss and an opaque cover still apply. Clear restores the general visibility rules.
+native bool:ncl_radar_set_player_visibility(index, player, bool:show);
+native bool:ncl_radar_clear_player_visibility(index, player);
+
+// Override the name of a visible player without granting visibility or revealing its position.
+native bool:ncl_radar_set_player_name_visibility(index, player, bool:show);
+native bool:ncl_radar_clear_player_name_visibility(index, player);
+
+// Replace the local sites with up to 8 positive IDs. Labels are UTF-8, up to 96 bytes.
+native bool:ncl_radar_set_site(index, id, const Float:origin[3], const label[] = "");
+native bool:ncl_radar_clear_sites(index, bool:restore_local = false);
+
+// Reserve a positive sprite ID for this plugin until the map changes. Returns 0 on exhaustion.
+// Allocate once per logical sprite and reuse the ID across recipients and after removal.
+// Only the owner can set or remove a reserved ID. Allocation does not count toward the display limit.
+native ncl_radar_alloc_sprite_id();
+
+// Up to 64 sprites per recipient. Use ncl_upload_file for custom sprites/<asset>.spr. Use NCL_RADAR_UNITS_WORLD or NCL_RADAR_UNITS_RELATIVE.
+// NCL_RADAR_LAYER_BELOW and NCL_RADAR_LAYER_ABOVE position the sprite relative to player markers. Lower priorities draw first.
+// Use entity with NCL_RADAR_FOLLOW_* to follow position, yaw or both. ANGLES keeps origin fixed.
+// pin_scale multiplies both dimensions only while pin_to_edge holds the sprite at the rim.
+// With fps = 0.0, frame selects a zero-based frame. For animation, use NCL_RADAR_PLAY_*.
+native bool:ncl_radar_set_sprite(
+    index,
+    id,
+    const asset[],
+    const Float:origin[3],
+    units,
+    Float:width,
+    Float:height,
+    layer = NCL_RADAR_LAYER_BELOW,
+    priority = 0,
+    bool:round_only = false,
+    Float:fps = 10.0,
+    frame = 0,
+    entity = 0,
+    follow = NCL_RADAR_FOLLOW_NONE,
+    bool:pin_to_edge = false,
+    Float:pin_scale = 1.0,
+    playback = NCL_RADAR_PLAY_LOOP
+);
+
+native bool:ncl_radar_remove_sprite(index, id);
+
+// Alpha affects the RGB fill only (0 transparent, 255 opaque). An empty asset skips the sprite.
+// ONCE holds the last frame. ONCE_HIDE hides only the sprite. Both require positive fps.
+native bool:ncl_radar_set_cover(
+    index,
+    red,
+    green,
+    blue,
+    const asset[] = "",
+    bool:round_only = false,
+    bool:keep_border = false,
+    alpha = 255,
+    Float:fps = 10.0,
+    frame = 0,
+    playback = NCL_RADAR_PLAY_LOOP
+);
+
+native bool:ncl_radar_clear_cover(index);
+native bool:ncl_radar_reset(index);

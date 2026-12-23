@@ -18,6 +18,11 @@ namespace hud_messages
         return channel ? channel->GetMessageBuf() : nullptr;
     }
 
+    cssdk::TeamName GetTeam(const cssdk::Edict* player)
+    {
+        return cssdk::EntityPrivateData<cssdk::PlayerBase>(player)->team;
+    }
+
     bool HasHelmet(const cssdk::Edict* player)
     {
         return cssdk::EntityPrivateData<cssdk::PlayerBase>(player)->kevlar == cssdk::ArmorType::VestHelm;

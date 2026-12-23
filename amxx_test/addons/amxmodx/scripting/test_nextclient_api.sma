@@ -46,6 +46,7 @@ new const HUD_SPRITE_KILL[] = "sprites/test_nextclient/hud_sprites/kill.spr"
 new const HUD_SPRITE_BLACK_HOLE[] = "sprites/test_nextclient/hud_sprites/ef_blackhole_loop.spr"
 
 public plugin_init() {
+    register_srvcmd("nc_radar", "cmd_nc_radar");
     register_plugin("Test NCL API", "1.6.0", "Nordic Warrior & Next21 Team");
 
     // Cmds for testing natives
@@ -265,6 +266,15 @@ public cmd_ncl_get_supported_features(id) {
     if (bitsum & FEATURE_INVERT_MOUSE) {
         add(result, charsmax(result), "FEATURE_INVERT_MOUSE");
         bitsum &= ~FEATURE_INVERT_MOUSE;
+
+        if (bitsum > any:0) {
+            add(result, charsmax(result), " | ");
+        }
+    }
+
+    if (bitsum & NCL_FEATURE_ADVANCED_RADAR_V1) {
+        add(result, charsmax(result), "NCL_FEATURE_ADVANCED_RADAR_V1");
+        bitsum &= ~NCL_FEATURE_ADVANCED_RADAR_V1;
 
         if (bitsum > any:0) {
             add(result, charsmax(result), " | ");
@@ -850,6 +860,8 @@ public cmd_ncl_hudsprite_clear(id) {
 /* <== PRECACHE ==> */
 
 public plugin_precache() {
+    // nc_radar 1 sprite 7 radar/sample 0 0 0 1 0.15 0.15 1 0 0 0 0 0 0 1
+    ncl_upload_file("sprites/radar/sample.spr", "sprites/test_nextclient/radar640.spr");
     precache_model(TEST_SKIN_MODEL);
     precache_model(TEST_BODY_MODEL);
 
@@ -1173,3 +1185,230 @@ public start_autotests(id) {
 }
 
 /* <=== END OTHER FUNCS ===> */
+
+/* <=== RADAR ===> */
+
+bool:radar_integer(arg, &value) {
+    new text[32], end;
+    new length = read_argv(arg, text, charsmax(text));
+    value = strtol(text, end, 10);
+
+    return end > 0 && end == length && length < charsmax(text);
+}
+
+bool:radar_number(arg, &Float:value) {
+    new text[32], end;
+    new length = read_argv(arg, text, charsmax(text));
+    value = strtof(text, end);
+
+    return end > 0 && end == length && length < charsmax(text);
+}
+
+bool:radar_position(arg, Float:origin[3]) {
+    return radar_number(arg, origin[0]) && radar_number(arg + 1, origin[1]) && radar_number(arg + 2, origin[2]);
+}
+
+bool:radar_apply(target, const operation[], argc) {
+    new id, text[100], Float:origin[3], lifetime;
+
+    if (equal(operation, "reset") && argc == 3) {
+        return ncl_radar_reset(target);
+    }
+
+    if (equal(operation, "signal") && (argc == 4 || argc == 5)) {
+        new mode, show_self;
+
+        return radar_integer(3, mode) && (argc == 4 || radar_integer(4, show_self))
+            && ncl_radar_set_signal(target, mode, .show_self = bool:show_self);
+    }
+
+    if (equal(operation, "enemies") && argc == 4) {
+        new show;
+
+        return radar_integer(3, show) && ncl_radar_set_enemies(target, .show = bool:show);
+    }
+
+    if ((equal(operation, "player") || equal(operation, "name")) && (argc == 4 || argc == 5)) {
+        new by_name = equal(operation, "name");
+        new show;
+
+        if (!radar_integer(3, id)) {
+            return false;
+        }
+
+        if (argc == 4) {
+            return by_name ? ncl_radar_clear_player_name_visibility(target, id) : ncl_radar_clear_player_visibility(target, id);
+        }
+
+        if (!radar_integer(4, show)) {
+            return false;
+        }
+
+        if (by_name) {
+            return ncl_radar_set_player_name_visibility(target, id, .show = bool:show);
+        }
+
+        return ncl_radar_set_player_visibility(target, id, .show = bool:show);
+    }
+
+    if ((equal(operation, "color") || equal(operation, "teamcolor")) && (argc == 4 || argc == 7)) {
+        new by_team = equal(operation, "teamcolor");
+        new red, green, blue;
+
+        if (!radar_integer(3, id)) {
+            return false;
+        }
+
+        if (argc == 4) {
+            return by_team ? ncl_radar_clear_team_color(target, id) : ncl_radar_clear_player_color(target, id);
+        }
+
+        return radar_integer(4, red) && radar_integer(5, green) && radar_integer(6, blue)
+            && (by_team ? ncl_radar_set_team_color(target, id, red, green, blue) : ncl_radar_set_player_color(target, id, red, green, blue));
+    }
+
+    if (equal(operation, "policy") && argc == 6) {
+        new names, Float:low, Float:high;
+
+        return radar_integer(3, names) && radar_number(4, low) && radar_number(5, high)
+            && ncl_radar_set_policy(target, names, low, high);
+    }
+
+    if (equal(operation, "sites") && argc == 4) {
+        read_argv(3, text, charsmax(text));
+
+        return (equal(text, "local") || equal(text, "clear"))
+            && ncl_radar_clear_sites(target, bool:equal(text, "local"));
+    }
+
+    if (equal(operation, "site") && argc == 8) {
+        read_argv(7, text, charsmax(text));
+
+        if (equal(text, "-")) {
+            text[0] = EOS;
+        }
+
+        return radar_integer(3, id) && radar_position(4, origin) && ncl_radar_set_site(target, id, origin, text);
+    }
+
+    if (equal(operation, "sprite") && (14 <= argc <= 21)) {
+        new Float:fps = 10.0, frame, entity, follow, pin, Float:pin_scale = 1.0, playback = NCL_RADAR_PLAY_LOOP;
+        new units, Float:width, Float:height, layer, priority;
+
+        read_argv(4, text, charsmax(text));
+
+        if (!radar_integer(3, id) || !radar_position(5, origin) || !radar_integer(8, units)
+            || !radar_number(9, width) || !radar_number(10, height) || !radar_integer(11, layer)
+            || !radar_integer(12, priority) || !radar_integer(13, lifetime)) {
+            return false;
+        }
+
+        if ((argc >= 15 && !radar_number(14, fps))
+            || (argc >= 16 && !radar_integer(15, frame))
+            || (argc >= 17 && !radar_integer(16, entity))
+            || (argc >= 18 && !radar_integer(17, follow))
+            || (argc >= 19 && !radar_integer(18, pin))
+            || (argc >= 20 && !radar_number(19, pin_scale))
+            || (argc >= 21 && !radar_integer(20, playback))) {
+            return false;
+        }
+
+        return ncl_radar_set_sprite(
+            target,
+            id,
+            text,
+            origin,
+            units,
+            width,
+            height,
+            layer,
+            priority,
+            .round_only = bool:lifetime,
+            .fps = fps,
+            .frame = frame,
+            .entity = entity,
+            .follow = follow,
+            .pin_to_edge = bool:pin,
+            .pin_scale = pin_scale,
+            .playback = playback
+        );
+    }
+
+    if (equal(operation, "remove") && argc == 4) {
+        return radar_integer(3, id) && ncl_radar_remove_sprite(target, id);
+    }
+
+    if (equal(operation, "cover") && argc == 3) {
+        return ncl_radar_clear_cover(target);
+    }
+
+    if (equal(operation, "cover") && (8 <= argc <= 13)) {
+        new red, green, blue, keep_border, alpha = 255, Float:fps = 10.0, frame, playback = NCL_RADAR_PLAY_LOOP;
+
+        read_argv(6, text, charsmax(text));
+
+        if (equal(text, "-")) {
+            text[0] = EOS;
+        }
+
+        if (!radar_integer(3, red) || !radar_integer(4, green) || !radar_integer(5, blue) || !radar_integer(7, lifetime)) {
+            return false;
+        }
+
+        if ((argc >= 9 && !radar_integer(8, keep_border))
+            || (argc >= 10 && !radar_integer(9, alpha))
+            || (argc >= 11 && !radar_number(10, fps))
+            || (argc >= 12 && !radar_integer(11, frame))
+            || (argc >= 13 && !radar_integer(12, playback))) {
+            return false;
+        }
+
+        return ncl_radar_set_cover(
+            target,
+            red,
+            green,
+            blue,
+            text,
+            .round_only = bool:lifetime,
+            .keep_border = bool:keep_border,
+            .alpha = alpha,
+            .fps = fps,
+            .frame = frame,
+            .playback = playback
+        );
+    }
+
+    return false;
+}
+
+public cmd_nc_radar() {
+    new target, operation[16], argc = read_argc();
+
+    if (argc == 2) {
+        read_argv(1, operation, charsmax(operation));
+
+        if (equal(operation, "alloc")) {
+            server_print("nc_radar: reserved sprite ID %d", ncl_radar_alloc_sprite_id());
+            return PLUGIN_HANDLED;
+        }
+    }
+
+    read_argv(2, operation, charsmax(operation));
+
+    if (argc >= 3 && radar_integer(1, target) && (target == 0 || (1 <= target <= MaxClients && is_user_connected(target)))) {
+        if (target && equal(operation, "status") && argc == 3) {
+            new bool:supported = (ncl_get_supported_features(target) & NCL_FEATURE_ADVANCED_RADAR_V1) != eFeaturesFlags:0;
+
+            server_print("nc_radar: slot %d, NCL_FEATURE_ADVANCED_RADAR_V1: %d", target, supported);
+            return PLUGIN_HANDLED;
+        }
+
+        if (radar_apply(target, operation, argc)) {
+            server_print("nc_radar: accepted %s for slot %d", operation, target);
+            return PLUGIN_HANDLED;
+        }
+    }
+
+    server_print("nc_radar alloc | nc_radar <slot|0> <status|policy|signal|color|teamcolor|enemies|player|name|site|sites|sprite|remove|cover|reset> [args]: invalid command, target or limit");
+    return PLUGIN_HANDLED;
+}

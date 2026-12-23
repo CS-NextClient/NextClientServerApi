@@ -20,7 +20,7 @@ enum NextClientFeatures
     FEATURE_WEAPON_SOUND_OVERRIDE = 1 << 7,
     FEATURE_INVERT_MOUSE          = 1 << 8,
     FEATURE_MATERIALS_V1          = 1 << 9,
-    FEATURE_ADVANCED_RADAR        = 1 << 10,
+    FEATURE_ADVANCED_RADAR_V1     = 1 << 10,
     FEATURE_EXTENDED_AMMO         = 1 << 11,
 };
 // clang-format on

@@ -68,6 +68,8 @@ Write Russian translations in natural technical prose with short sentences and c
 
 **Naming.** Use `CamelCase` for C++ methods and functions, `Module_Function` for public global feature functions, and the subsystem's naming within its namespace. Use `g_CamelCase` for globals, `kCamelCase` for `constexpr` constants with acronyms written as words, `snake_case` for locals, and `_t` for typedefs. Use `CamelCase` for callback aliases declared with `using`. Simple accessors use `get_x()`, `is_x()`, `are_x()`, or `should_x()`. Operations that change state use `CamelCase`, such as `SetX()` and `RemoveX()`. Preserve external API names and published Pawn native and forward names.
 
+**User messages.** Use the standard `ncl_` prefix for new NextClient user messages, such as `ncl_radar_v1` and `ncl_armor_v1`. The server registration and client hook must use the same case-sensitive name.
+
 **File names.** Use `CamelCase` for C++ files organized around a primary class, struct, or enum. Keep related types together when one is the main type. Use `snake_case` for C++ files that expose free functions.
 
 **Predicates.** Use `Is` for an answer read from known state, `Check` when answering performs work, and `Ensure` when the operation establishes a condition and reports success. Third-person verbs such as `Contains` or `Blocks` already express a predicate. Use a name that signals any loading or computation an accessor performs.

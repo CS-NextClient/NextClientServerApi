@@ -8,6 +8,7 @@
 #include "services/DeathMsgWpnIcon.h"
 #include "services/HudSprite.h"
 #include "services/Miscellaneous.h"
+#include "services/radar/Radar.h"
 #include "services/StringRegistry.h"
 #include "services/ncl_entities/WeaponEntitySync.h"
 #include "services/ncl_entities/MaterialEntitySync.h"
@@ -47,6 +48,11 @@ inline DeathMsgWpnIcon& GetDeathMsgWpnIcon()
 inline HudSprite& GetHudSprite()
 {
     return g_RootContainer->service<HudSpriteService>();
+}
+
+inline radar::Radar& GetRadar()
+{
+    return g_RootContainer->service<RadarService>();
 }
 
 inline Miscellaneous& GetMiscellaneous()

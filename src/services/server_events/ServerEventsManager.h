@@ -1,11 +1,13 @@
 #pragma once
-#include <sigslot/signal.hpp>
-#include <kangaru/kangaru.hpp>
+
+#include <unordered_map>
 
 #include <cssdk/public/rehlds.h>
+#include <kangaru/kangaru.hpp>
+#include <sigslot/signal.hpp>
 
-#include "server_events.h"
 #include "events.h"
+#include "server_events.h"
 
 class ServerEventsManager
 {
@@ -20,6 +22,7 @@ public:
 private:
     sigslot::signal<ClientId> client_connect_begin_;
     sigslot::signal<ClientConnectingEvent> client_connecting_;
+    sigslot::signal<ClientCommandEvent&> client_command_;
     sigslot::signal<ClientId> client_putinserver_;
     sigslot::signal<ClientId> client_first_frame_;
     sigslot::signal<> frame_;
@@ -46,6 +49,7 @@ public:
 
     sigslot::signal<ClientId>& on_client_connect_begin() noexcept;
     sigslot::signal<ClientConnectingEvent>& on_client_connecting() noexcept;
+    sigslot::signal<ClientCommandEvent&>& on_client_command() noexcept;
     sigslot::signal<ClientId>& on_client_putinserver() noexcept;
     sigslot::signal<ClientId>& on_client_first_frame() noexcept;
     sigslot::signal<>& on_frame() noexcept;
@@ -73,6 +77,7 @@ private:
     friend void sv_events::SV_FrameHandler(cssdk::ReHookSvFrame* hookchain);
     friend void sv_events::ClientConnectedHandler(cssdk::ReHookClientConnected* hookchain, cssdk::IGameClient* client);
     friend cssdk::qboolean sv_events::ClientConnectPostMetamodHandler(cssdk::Edict* client, const char* name, const char* address, char* reject_reason);
+    friend void sv_events::ClientCommandPreMetamodHandler(cssdk::Edict* player);
     friend void sv_events::ClientDisconnectPostMetamodHandler(cssdk::Edict* client);
     friend void sv_events::ClientPutInServerPostMetamodHandler(cssdk::Edict* client);
     friend void sv_events::PlayerPostThinkPostMetamodHandler(cssdk::Edict* client);

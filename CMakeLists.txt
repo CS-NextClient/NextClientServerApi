@@ -98,6 +98,7 @@ add_library(${PROJECT_NAME} SHARED
         src/natives/death_notice_wpn_icon.cpp
         src/natives/hud_sprite.cpp
         src/natives/miscellaneous.cpp
+        src/natives/radar.cpp
         src/natives/private_precache.cpp
         src/natives/viewmodelfx.cpp
         src/natives/nextclient.cpp
@@ -117,6 +118,8 @@ add_library(${PROJECT_NAME} SHARED
         src/services/mod_events/mod_events.cpp
         src/services/nclm_protocol/NclmProtocol.h
         src/services/nclm_protocol/NclmProtocol.cpp
+        src/services/nclm_protocol/ClientFeatures.h
+        src/services/nclm_protocol/ClientFeatures.cpp
         src/services/nclm_protocol/NclmSizeBufWriter.h
         src/services/nclm_protocol/NclmSizeBufWriter.cpp
         src/services/nclm_protocol/Verifier.h
@@ -146,6 +149,10 @@ add_library(${PROJECT_NAME} SHARED
         src/services/ExtendedArmor.cpp
         src/services/game_ammo.cpp
         src/services/game_ammo.h
+        src/services/radar/Radar.cpp
+        src/services/radar/Radar.h
+        src/services/radar/State.cpp
+        src/services/radar/State.h
         src/services/ExtendedAmmo.cpp
         src/services/ExtendedAmmo.h
         src/services/extended_ammo_state.h
@@ -233,6 +240,21 @@ if (NEXTCLIENTAPI_BUILD_TESTS)
         message(FATAL_ERROR "Set both NEXTCLIENTAPI_PAWN_COMPILER and NEXTCLIENTAPI_PAWN_INCLUDE_DIR for Pawn verification")
     endif ()
 
+    add_executable(radar-tests tests/RadarTests.cpp
+            src/AmxContextGuard.cpp
+            src/natives/radar.cpp
+            src/services/radar/Radar.cpp
+            src/services/radar/State.cpp
+            src/services/StringRegistry.cpp
+            src/utils/msg_ex.cpp
+            deps/goldsrc/core/src/strings/examination.cpp)
+    target_include_directories(radar-tests PRIVATE tests/fakes src include deps/openssl/include deps/goldsrc/core/include
+            deps/goldsrc/cssdk/include deps/goldsrc/metamod/include deps/goldsrc/amxmodx/include)
+    target_compile_definitions(radar-tests PRIVATE HAS_CSSDK_LIB HAS_METAMOD_LIB HAS_MHOOKS_LIB HAS_AMXX_LIB USE_METAMOD
+            NOMINMAX _CRT_SECURE_NO_WARNINGS ELPP_THREAD_SAFE ELPP_DISABLE_DEFAULT_CRASH_HANDLING ELPP_NO_DEFAULT_LOG_FILE)
+    target_link_libraries(radar-tests PRIVATE Pal::Sigslot kangaru::kangaru easyloggingpp::easyloggingpp)
+    add_test(NAME radar COMMAND radar-tests)
+
     add_executable(extended-ammo-tests tests/ExtendedAmmoTests.cpp
             src/services/extended_ammo_state.cpp)
     target_include_directories(extended-ammo-tests PRIVATE src)
@@ -240,6 +262,7 @@ if (NEXTCLIENTAPI_BUILD_TESTS)
 
     add_executable(extended-ammo-delivery-tests tests/ExtendedAmmoDeliveryTests.cpp
             src/services/NextClientApi.cpp
+            src/services/nclm_protocol/ClientFeatures.cpp
             src/services/NextClientVersion.cpp
             src/services/ExtendedArmor.cpp
             src/services/ExtendedAmmo.cpp
@@ -281,7 +304,7 @@ if (NEXTCLIENTAPI_BUILD_TESTS)
             ELPP_THREAD_SAFE ELPP_DISABLE_DEFAULT_CRASH_HANDLING ELPP_NO_DEFAULT_LOG_FILE)
     target_link_libraries(material-entity-sync-tests PRIVATE Pal::Sigslot kangaru::kangaru easyloggingpp::easyloggingpp)
     foreach (scenario IN ITEMS repeated-preset-snapshot recipient-routing recipient-compatibility native-float-cells
-            invalid-index registration-boundary string-registration-conflict binding-admission parameter-admission
+            invalid-index registration-boundary registration-capacity string-registration-conflict destroy-registration-conflict binding-admission parameter-admission
             stale-unbind unbind-admission sync-identity same-identity reuse-before-bind reuse-before-param reuse-after-bind reuse-after-param
             ownership-new-bind ownership-new-param ownership-new-clear ownership-new-unbind ownership-new-enable ownership-new-disable ownership-new-refresh
             ownership-same-bind ownership-same-param ownership-same-clear ownership-same-unbind ownership-same-enable ownership-same-disable ownership-same-refresh

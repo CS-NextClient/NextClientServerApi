@@ -1,6 +1,9 @@
 #pragma once
+
 #include <cssdk/common/const.h>
 #include <cssdk/common/entity_state.h>
+#include <cssdk/engine/edict.h>
+
 #include "module_types.h"
 
 struct ClientConnectingEvent
@@ -8,6 +11,12 @@ struct ClientConnectingEvent
     ClientId client_id;
     const char* name;
     const char* address;
+};
+
+struct ClientCommandEvent
+{
+    const cssdk::Edict* player;
+    bool handled{};
 };
 
 struct ServerActivatedEvent

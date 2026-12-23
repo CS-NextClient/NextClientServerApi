@@ -1,7 +1,5 @@
 #include "StringRegistry.h"
 
-#include <algorithm>
-
 #include <easylogging++.h>
 
 #include <core/type_conversion.h>
@@ -15,6 +13,9 @@ using namespace msg_ex;
 namespace
 {
     constexpr size_t kRegistrationOverhead = sizeof(uint16_t) + 1;
+
+    // ClientStringRegistry disconnects on the next distinct ID, including IDs shared with materials.
+    constexpr size_t kMaxClientStrings = 2048;
 }
 
 StringRegistry::StringRegistry(ServerEventsManager& server_events_manager)
@@ -54,63 +55,100 @@ uint16_t StringRegistry::GetOrRegister(const std::string& str)
     return new_id;
 }
 
-void StringRegistry::EnsureSent(ClientId client, uint16_t string_id)
+uint16_t StringRegistry::GetOrRegisterForClient(ClientId client, const std::string& str)
 {
-    if (string_id == 0)
+    bool full = is_full(client);
+
+    if (!full && next_id_)
     {
-        return;
+        return GetOrRegister(str);
+    }
+
+    auto it = string_to_id_.find(str);
+
+    if (it == string_to_id_.end() || (full && !client_known_ids_.at(client).count(it->second)))
+    {
+        return 0;
+    }
+
+    return it->second;
+}
+
+bool StringRegistry::EnsureSent(ClientId client, uint16_t string_id, int* available)
+{
+    if (!is_available() || string_id == 0)
+    {
+        return false;
     }
 
     auto it = id_to_value_.find(string_id);
+
     if (it == id_to_value_.end())
     {
-        return;
+        return false;
     }
 
-    auto& known = client_known_ids_[client];
+    std::unordered_set<uint16_t>& known = client_known_ids_[client];
+
     if (known.count(string_id))
     {
-        return;
+        return true;
+    }
+
+    if (known.size() >= kMaxClientStrings)
+    {
+        return false;
+    }
+
+    if (available)
+    {
+        // The channel also carries the user message ID and its length.
+        int size = static_cast<int>(it->second.size() + kRegistrationOverhead + 2);
+
+        if (size > *available)
+        {
+            return false;
+        }
+
+        *available -= size;
     }
 
     known.insert(string_id);
     SendRegistration(client, string_id, it->second);
+
+    return true;
 }
 
 bool StringRegistry::EnsureSent(ClientId client, const std::vector<uint16_t>& string_ids)
 {
-    if (!message_str_reg_.id)
-    {
-        return std::none_of(string_ids.begin(), string_ids.end(), [](uint16_t id) { return id != 0; });
-    }
-
     for (uint16_t id : string_ids)
     {
-        EnsureSent(client, id);
+        if (id && !EnsureSent(client, id))
+        {
+            return false;
+        }
     }
+
     return true;
+}
+
+bool StringRegistry::is_available() const
+{
+    return message_str_reg_.id != 0;
+}
+
+bool StringRegistry::is_full(ClientId client) const
+{
+    auto it = client_known_ids_.find(client);
+
+    return it != client_known_ids_.end() && it->second.size() >= kMaxClientStrings;
 }
 
 void StringRegistry::EnsureSentForAll(uint16_t string_id)
 {
-    if (string_id == 0)
+    for (const auto& [client, known] : client_known_ids_)
     {
-        return;
-    }
-
-    auto it = id_to_value_.find(string_id);
-    if (it == id_to_value_.end())
-    {
-        return;
-    }
-
-    for (auto& [client_id, known] : client_known_ids_)
-    {
-        if (!known.count(string_id))
-        {
-            known.emplace(string_id);
-            SendRegistration(client_id, string_id, it->second);
-        }
+        EnsureSent(client, string_id);
     }
 }
 

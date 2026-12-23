@@ -9,6 +9,7 @@ Player and per-weapon glove profiles are available through [next_client_gloves.i
 
 - The cvar sandbox. Allows you to set the value of a cvar to the client and locks it to be changed by the client. cvar value on the client is reset to the user's value after disconnecting from the server.
 - Effects for viewmodel. Allows you to set rendering effects for viewmodels, as well as skin and body.
+- [Radar controls](docs/radar.md) ([Russian reference](docs/radar.ru.md)) for the map span, names, sites, sprites and cover.
 - Sprite management api. Allows you to display sprites on the screen.
 - Extended fov message. Allows you to set the interpolation time of the fov change.
 - Override of deathmsg weapon sprites. Allows you to customize weapon icons in kill feed.

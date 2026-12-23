@@ -9,6 +9,7 @@ void AddNatives_All()
     AddNatives_DeathNoticeWpnIcon();
     AddNatives_HudSprite();
     AddNatives_Miscellaneous();
+    AddNatives_Radar();
     AddNatives_Hwid();
     AddNatives_WeaponSoundOverride();
     AddNatives_Material();

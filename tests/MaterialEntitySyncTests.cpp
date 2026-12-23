@@ -5,6 +5,7 @@
 #include <iostream>
 #include <map>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include <easylogging++.h>
@@ -56,7 +57,7 @@ namespace
 
     std::vector<Message> g_Messages;
     std::map<std::string, int> g_MessageIds;
-    bool g_StringRegistrationConflict{};
+    std::string g_ConflictingMessage;
     MaterialEntitySync* g_Materials{};
     std::array<bool, 16> g_Visible{};
 
@@ -79,6 +80,10 @@ namespace
             int features = FEATURE_MATERIALS_V1;
         };
 
+    private:
+        sigslot::signal<ClientId, int> features_removed_;
+
+    public:
         std::array<State, 16> clients{};
 
         bool GetNextClientVersion(ClientId client, NextClientVersion& version) override
@@ -86,10 +91,17 @@ namespace
             version = clients.at(client).version;
             return clients.at(client).known;
         }
+
         bool IsClientReady(ClientId client) override
         {
             return clients.at(client).ready;
         }
+
+        sigslot::signal<ClientId, int>& on_features_removed() noexcept override
+        {
+            return features_removed_;
+        }
+
         int GetSupportedFeatures(ClientId client) override
         {
             return clients.at(client).features;
@@ -320,11 +332,58 @@ namespace
         Require(fixture.strings.GetOrRegister("next") == 2, "rejection does not consume string id");
     }
 
+    void RegistrationCapacity()
+    {
+        Fixture fixture(2);
+        TransportDecoder decoder;
+        cssdk::Edict* entity = &fixture.edicts[3];
+
+        Require(fixture.materials.Bind(entity, "preset", "first"), "initial binding accepted");
+        fixture.Frame();
+        decoder.Read();
+
+        for (int i = 3; i <= 2048; ++i)
+        {
+            uint16_t id = fixture.strings.GetOrRegisterForClient(1, "icon_" + std::to_string(i));
+
+            Require(fixture.strings.EnsureSent(1, id), "register radar key for the first recipient");
+        }
+
+        decoder.Read();
+
+        Require(fixture.materials.Bind(entity, "preset", "second"), "additional binding accepted");
+        fixture.Frame();
+        decoder.Read();
+
+        const RecipientState& full = decoder.clients.at(1);
+        const RecipientState& other = decoder.clients.at(2);
+
+        Require(full.strings.size() == 2048, "no registration beyond the client limit");
+        Require(full.entities.empty(), "withdraw the assignment if its new state cannot be delivered");
+        Require(other.strings.at(2049) == "second", "the other recipient registers the new name");
+        Require(other.entities.at(1).bindings == IdPairs{{1, 2}, {1, 2049}}, "the other recipient receives both bindings");
+
+        Require(fixture.materials.Unbind(entity, "preset", "first"), "remove a known binding");
+        fixture.Frame();
+        decoder.Read();
+
+        Require(full.entities.empty(), "the removed binding does not reappear");
+        Require(other.entities.at(1).bindings == IdPairs{{1, 2049}}, "the other recipient retains the second binding");
+
+        Require(fixture.materials.Unbind(entity, "preset", "second"), "remove the unknown name");
+        Require(fixture.materials.Bind(entity, "preset", "first"), "reuse known names");
+        fixture.Frame();
+        decoder.Read();
+
+        Require(full.entities.at(1).bindings == IdPairs{{1, 2}}, "restore the assignment once all names are known");
+        Require(other.entities.at(1).bindings == IdPairs{{1, 2}}, "both recipients have the same assignment");
+    }
+
     void StringRegistrationConflict()
     {
-        g_StringRegistrationConflict = true;
+        g_ConflictingMessage = "ncl_str_reg";
         Fixture fixture;
-        g_StringRegistrationConflict = false;
+        g_ConflictingMessage.clear();
 
         ncl_entity::EntityTypeDescriptor descriptor;
         descriptor.type_id = 254;
@@ -344,6 +403,20 @@ namespace
         Require(entity != 0 && g_Messages.empty(), "do not send a create that references an unavailable string registration");
         fixture.sync.Destroy(entity);
         Require(g_Messages.empty(), "unsent entity is not recorded as visible");
+    }
+
+    void DestroyRegistrationConflict()
+    {
+        g_ConflictingMessage = "nsync_destroy";
+        Fixture fixture(1, false);
+        g_ConflictingMessage.clear();
+
+        fixture.events.on_client_first_frame()(1);
+
+        Require(fixture.materials.Bind(&fixture.edicts[2], "preset", "material"), "server accepts the binding");
+        fixture.Frame();
+
+        Require(g_Messages.empty(), "do not publish assignments that cannot be withdrawn");
     }
 
     void BindingAdmission()
@@ -699,7 +772,7 @@ namespace
     {
         Fixture fixture(6, false);
         fixture.client.clients[3].ready = false;
-        fixture.client.clients[4].features = FEATURE_ADVANCED_RADAR;
+        fixture.client.clients[4].features = FEATURE_ADVANCED_RADAR_V1;
         fixture.client.clients[5].version = NextClientVersion{2, 5, 0};
         fixture.client.clients[5].features = 0;
         fixture.client.clients[6].known = false;
@@ -782,16 +855,16 @@ namespace msg_ex
 {
     void RegisterUserMessage(const char* name, int, UserMessageRegistration& registration)
     {
-        if (g_StringRegistrationConflict && std::strcmp(name, "ncl_str_reg") == 0)
+        if (g_ConflictingMessage == name)
         {
             registration = {0, true};
             return;
         }
 
-
-        const int id = static_cast<int>(g_MessageIds.size()) + 1;
+        int id = static_cast<int>(g_MessageIds.size()) + 1;
         registration.id = g_MessageIds.emplace(name, id).first->second;
     }
+
     void MessageBegin(cssdk::MessageType type, int id, const float*, cssdk::Edict* recipient)
     {
         g_Messages.push_back({id, type, recipient, {}});
@@ -839,7 +912,9 @@ int main(int argc, char** argv)
         {"native-float-cells", NativeFloatCells},
         {"invalid-index", InvalidIndex},
         {"registration-boundary", RegistrationBoundary},
+        {"registration-capacity", RegistrationCapacity},
         {"string-registration-conflict", StringRegistrationConflict},
+        {"destroy-registration-conflict", DestroyRegistrationConflict},
         {"binding-admission", BindingAdmission},
         {"parameter-admission", ParameterAdmission},
         {"stale-unbind", StaleUnbind},

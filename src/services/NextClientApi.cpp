@@ -20,11 +20,17 @@ NextClientApi::NextClientApi(ServerEventsManager& server_events_manager, NclmPro
     nclm_protocol_.on_client_auth().connect(&NextClientApi::ClientAuthHandler, this);
     nclm_protocol_.on_hwid_received().connect(&NextClientApi::HwidReceivedHandler, this);
     nclm_protocol_.on_platform_received().connect(&NextClientApi::PlatformReceivedHandler, this);
+    nclm_protocol_.on_client_features().connect(&NextClientApi::ClientFeaturesHandler, this);
 }
 
 sigslot::signal<ClientId>& NextClientApi::on_client_ready() noexcept
 {
     return client_ready_;
+}
+
+sigslot::signal<ClientId, int>& NextClientApi::on_features_removed() noexcept
+{
+    return features_removed_;
 }
 
 bool NextClientApi::IsClientReady(ClientId client)
@@ -131,7 +137,12 @@ int NextClientApi::GetSupportedFeatures(ClientId client)
 
     if (version >= NextClientVersion{2, 6, 0})
     {
-        features |= (FEATURE_MATERIALS_V1 | FEATURE_ADVANCED_RADAR | FEATURE_EXTENDED_AMMO);
+        features |= (FEATURE_MATERIALS_V1 | FEATURE_EXTENDED_AMMO);
+    }
+
+    if (player_data.reported_features.advanced_radar_v1)
+    {
+        features |= FEATURE_ADVANCED_RADAR_V1;
     }
 
     return features;
@@ -301,6 +312,25 @@ void NextClientApi::PlatformReceivedHandler(PlatformReceivedEvent event)
     }
 
     player.platform = event.platform;
+}
+
+void NextClientApi::ClientFeaturesHandler(ClientFeaturesEvent event)
+{
+    auto it = players_.find(event.client_id);
+
+    if (it == players_.end())
+    {
+        return;
+    }
+
+    int previous = GetSupportedFeatures(event.client_id);
+    it->second.reported_features = event.features;
+    int removed = previous & ~GetSupportedFeatures(event.client_id);
+
+    if (removed)
+    {
+        features_removed_(event.client_id, removed);
+    }
 }
 
 void NextClientApi::PlayerPostThinkHandler(ClientId client)

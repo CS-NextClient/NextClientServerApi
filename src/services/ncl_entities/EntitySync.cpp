@@ -8,7 +8,7 @@
 #include <core/type_conversion.h>
 #include <metamod/engine.h>
 
-#include "services/ncl_entities/EntitySyncPackets.h"
+#include "EntitySyncPackets.h"
 #include "utils/msg_ex.h"
 
 using namespace ncl_entity;
@@ -581,9 +581,15 @@ bool EntitySync::IsEntityVisibleToClient(ClientId client, const SyncedEntity& en
 
 bool EntitySync::SendEntityCreate(ClientId client, const SyncedEntity& entity)
 {
+    if (message_nsync_create_.id == 0 || message_nsync_update_.id == 0 || message_nsync_destroy_.id == 0)
+    {
+        return false;
+    }
+
     auto type_it = types_.find(entity.type_id);
     cssdk::Edict* player = type_conversion::EdictByIndex(client);
-    if (message_nsync_create_.id == 0 || message_nsync_update_.id == 0 || !player || player->free || type_it == types_.end())
+
+    if (!player || player->free || type_it == types_.end())
     {
         return false;
     }
@@ -629,6 +635,12 @@ void EntitySync::SendEntityUpdate(ClientId client, const SyncedEntity& entity, u
     if (string_registry_.EnsureSent(client, prepared.string_ids))
     {
         SendPackets(prepared, player, message_nsync_create_.id, message_nsync_update_.id);
+    }
+    else if (string_registry_.is_full(client))
+    {
+        // Withdraw stale state until FrameHandler can send a complete snapshot using known names.
+        SendEntityDestroy(client, entity);
+        client_visible_entities_.at(client).erase(entity.entity_id);
     }
 }
 

@@ -3,8 +3,10 @@
 #include <cstring>
 #include <initializer_list>
 #include <iostream>
+#include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <amxx/api.h>
@@ -80,6 +82,11 @@ sigslot::signal<HwidReceivedEvent>& NclmProtocol::on_hwid_received()
 sigslot::signal<PlatformReceivedEvent>& NclmProtocol::on_platform_received()
 {
     return on_platform_received_;
+}
+
+sigslot::signal<ClientFeaturesEvent>& NclmProtocol::on_client_features()
+{
+    return on_client_features_;
 }
 
 namespace
@@ -504,12 +511,57 @@ int main()
     }
     Require(clients.GetSupportedFeatures(1) == 0 && clients.GetSupportedFeatures(4) == 0, "ordinary clients have no features");
     declare(1, "2.6.0");
-    declare(2, "2.7.0");
+
+    using namespace std::string_view_literals;
+    auto report = [&](ClientId id, std::string_view payload) {
+        std::optional<ClientFeatures> features = ClientFeatures::Parse(payload);
+
+        Require(features.has_value(), "valid NCLM feature list");
+        protocol.on_client_features()(ClientFeaturesEvent{id, *features});
+    };
+
+    report(2, "advanced_radar_v1\0"sv);
+    Require(!clients.GetSupportedFeatures(2), "feature names alone do not authenticate the client");
+
+    protocol.on_client_auth()(ClientAuthEvent{2, "2.7.0", true});
     declare(3, "2.5.99");
     events.on_player_think_post()(3);
     Require((clients.GetSupportedFeatures(1) & (1 << 11)) && (clients.GetSupportedFeatures(2) & (1 << 11)),
             "2.6.0 and newer versions publish extended ammo in the Pawn feature mask");
     Require(!(clients.GetSupportedFeatures(3) & (1 << 11)), "older clients do not support extended ammo");
+
+    int reported_features = FEATURE_ADVANCED_RADAR_V1;
+    Require((clients.GetSupportedFeatures(2) & reported_features) == reported_features, "authentication preserves an early feature list");
+    Require(!(clients.GetSupportedFeatures(1) & reported_features), "a version alone grants no reported features");
+
+    std::vector<int> removed;
+
+    sigslot::connection subscription = clients.on_features_removed().connect([&](ClientId id, int mask) {
+        if (id == 1)
+        {
+            removed.push_back(mask);
+        }
+    });
+
+    report(1, "advanced_radar_v1\0"sv);
+    Require((clients.GetSupportedFeatures(1) & reported_features) == (1 << 10), "a replacement list can advertise only radar");
+
+    report(1, "advanced_radar_v2\0shader_renderer\0unknown\0"sv);
+    Require(!(clients.GetSupportedFeatures(1) & reported_features), "unrecognized names do not enable features");
+
+    subscription.disconnect();
+    Require(removed == std::vector<int>{FEATURE_ADVANCED_RADAR_V1}, "record withdrawals before the next frame");
+
+    report(3, "unknown\0advanced_radar_v1\0advanced_radar_v1\0"sv);
+    Require((clients.GetSupportedFeatures(3) & reported_features) == reported_features, "compatible client can declare radar support");
+    Require(!(clients.GetSupportedFeatures(3) & FEATURE_EXTENDED_AMMO), "named features do not bypass other version checks");
+
+    Require(!ClientFeatures::Parse("unknown\0advanced_radar_v1"sv), "a truncated list is rejected as a whole");
+    Require(!ClientFeatures::Parse("advanced_radar_v1\0\0"sv), "empty feature names are invalid");
+
+    report(2, {});
+    Require(!(clients.GetSupportedFeatures(2) & reported_features), "an empty list withdraws reported features");
+    Require(clients.GetSupportedFeatures(2) & FEATURE_EXTENDED_AMMO, "ammo is independent of reported features");
     frame();
     Require(messages.empty(), "even a supported version must wait for readiness");
     events.on_player_think_post()(1);
@@ -620,6 +672,19 @@ int main()
     messages.clear();
     frame();
     Require(messages.empty() && !clients.GetSupportedFeatures(1), "the stock client reusing a slot receives no snapshot");
+    declare(1, "2.6.0");
+    Require(!(clients.GetSupportedFeatures(1) & reported_features), "slot reuse drops reported features");
+
+    events.on_client_connect_begin()(1);
+    declare(1, "0.0.0");
+    report(1, "advanced_radar_v1\0"sv);
+    events.on_player_think_post()(1);
+    Require(clients.IsClientReady(1) && clients.GetSupportedFeatures(1) == FEATURE_ADVANCED_RADAR_V1, "radar-only compatible client");
+
+    report(1, {});
+    Require(!clients.GetSupportedFeatures(1), "withdrawal clears the last reported feature");
+
+    events.on_client_connect_begin()(1);
     declare(1, "unknown");
     events.on_player_think_post()(1);
     frame();

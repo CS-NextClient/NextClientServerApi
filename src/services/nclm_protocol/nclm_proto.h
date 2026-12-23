@@ -61,7 +61,7 @@ enum class NCLM_C2S
 
     /*
      * Tells the server which OS the client is running on.
-     * Sent right after VERIFICATION_REQUEST / DECLARE_VERSION_REQUEST.
+     * Sent in reply to SERVER_HELLO.
      * The value is not verified and can be forged by the player.
      *
      * Payload:
@@ -69,6 +69,16 @@ enum class NCLM_C2S
      *   byte       Platform: 0 = Windows, 1 = Linux
      */
     CLIENT_PLATFORM,
+
+    /*
+     * Replaces the client's advertised features after SERVER_HELLO.
+     * An empty list withdraws all previously advertised features.
+     *
+     * Payload:
+     *   byte       Message header (this opcode)
+     *   string[]   NUL-terminated ASCII feature names to the end of the message
+     */
+    SUPPORTED_FEATURES,
 };
 
 enum class NCLM_S2C
@@ -81,7 +91,7 @@ enum class NCLM_S2C
 
     /*
      * Advertises that the server understands the 'nclm' protocol.
-     * Sent right before VERIFICATION_PAYLOAD.
+     * Sent after version declaration or before VERIFICATION_PAYLOAD.
      *
      * Payload:
      *   byte    Message header (this opcode)

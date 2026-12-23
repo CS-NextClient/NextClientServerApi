@@ -1,4 +1,7 @@
 #pragma once
+
+#include <cstdint>
+#include <unordered_map>
 #include <vector>
 
 #include <kangaru/kangaru.hpp>
@@ -18,11 +21,18 @@ namespace nclm_proto
 
 class NclmProtocol : public sigslot::observer
 {
+    struct ClientData
+    {
+        VerificationPayload verification;
+        bool declared{};
+    };
+
     Verifier verifier_;
     sigslot::signal<ClientAuthEvent> on_client_auth_;
     sigslot::signal<HwidReceivedEvent> on_hwid_received_;
     sigslot::signal<PlatformReceivedEvent> on_platform_received_;
-    std::unordered_map<ClientId, VerificationPayload> player_data_;
+    sigslot::signal<ClientFeaturesEvent> on_client_features_;
+    std::unordered_map<ClientId, ClientData> player_data_;
 
     static NclmProtocol* instance_;
 
@@ -33,6 +43,7 @@ public:
     sigslot::signal<ClientAuthEvent>& on_client_auth();
     sigslot::signal<HwidReceivedEvent>& on_hwid_received();
     sigslot::signal<PlatformReceivedEvent>& on_platform_received();
+    sigslot::signal<ClientFeaturesEvent>& on_client_features();
 
 private:
     void NclMessageHandler(ClientId client, NCLM_C2S opcode, int32_t payload_size);
@@ -41,6 +52,7 @@ private:
     void DeclareVersionHandler(ClientId client);
     void HardwareIdHandler(ClientId client, int32_t payload_size);
     void ClientPlatformHandler(ClientId client, int32_t payload_size);
+    void ClientFeaturesHandler(ClientId client, int32_t payload_size);
     void ClientMessageHandler(cssdk::ReHookHandleNetCommand* hookchain, cssdk::IGameClient* client, cssdk::uint8 opcode);
     void ServerActivatedHandler(ServerActivatedEvent event);
     void SendServerInfoHandler(ClientId);

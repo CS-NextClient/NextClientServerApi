@@ -1,10 +1,12 @@
 #include "ServerEventsManager.h"
 
-#include <core/type_conversion.h>
-#include <mhooks/metamod.h>
-#include <mhooks/reapi.h>
+#include <stdexcept>
+#include <utility>
 
-#include <easylogging++.h>
+#include <core/rehlds_api.h>
+#include <core/type_conversion.h>
+#include <metamod/engine_hooks.h>
+#include <metamod/gamedll_hooks.h>
 
 using namespace core;
 using namespace sv_events;
@@ -19,6 +21,7 @@ ServerEventsManager::ServerEventsManager()
     instance_ = this;
 
     metamod::gamedll::HookClientConnect(ClientConnectPostMetamodHandler, true);
+    metamod::gamedll::HookClientCommand(ClientCommandPreMetamodHandler, false);
     metamod::gamedll::HookClientDisconnect(ClientDisconnectPostMetamodHandler, true);
     metamod::gamedll::HookClientPutInServer(ClientPutInServerPostMetamodHandler, true);
     metamod::gamedll::HookPlayerPostThink(PlayerPostThinkPostMetamodHandler, true);
@@ -33,7 +36,9 @@ ServerEventsManager::ServerEventsManager()
 }
 
 ServerEventsManager::ServerEventsManager(ServerEventsManager&& other) noexcept :
+    client_connect_begin_(std::move(other.client_connect_begin_)),
     client_connecting_(std::move(other.client_connecting_)),
+    client_command_(std::move(other.client_command_)),
     client_putinserver_(std::move(other.client_putinserver_)),
     client_first_frame_(std::move(other.client_first_frame_)),
     frame_(std::move(other.frame_)),
@@ -59,6 +64,8 @@ ServerEventsManager::~ServerEventsManager()
         return;
     }
 
+    metamod::gamedll::HookClientCommand(nullptr, false);
+
     rehlds_api::HookChains()->ClientConnected()->UnregisterHook(ClientConnectedHandler);
     rehlds_api::HookChains()->SvDropClient()->UnregisterHook(SV_DropClientHandler);
     rehlds_api::HookChains()->SvSendServerInfo()->UnregisterHook(SV_SendServerInfoHandler);
@@ -75,6 +82,11 @@ sigslot::signal<ClientId>& ServerEventsManager::on_client_connect_begin() noexce
 sigslot::signal<ClientConnectingEvent>& ServerEventsManager::on_client_connecting() noexcept
 {
     return client_connecting_;
+}
+
+sigslot::signal<ClientCommandEvent&>& ServerEventsManager::on_client_command() noexcept
+{
+    return client_command_;
 }
 
 sigslot::signal<ClientId>& ServerEventsManager::on_client_putinserver() noexcept

@@ -13,6 +13,7 @@
 #include <mhooks/amxxapi/amxxapi.h>
 
 #include "natives/natives.h"
+#include "services/radar/Radar.h"
 #include "services/ExtendedAmmo.h"
 #include "services/ExtendedArmor.h"
 #include "services/HealthNext.h"
@@ -69,6 +70,7 @@ bool Initialize()
     g_RootContainer->service<HealthNextService>();
     g_RootContainer->service<ExtendedAmmoService>();
     g_RootContainer->service<ExtendedArmorService>();
+    g_RootContainer->service<RadarService>();
     g_RootContainer->service<EntitySyncService>();
     g_RootContainer->service<PlayerNclEntitySyncService>();
     g_RootContainer->service<WeaponNclEntitySyncService>();

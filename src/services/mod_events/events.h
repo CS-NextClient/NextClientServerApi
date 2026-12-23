@@ -1,5 +1,6 @@
 #pragma once
-#include <mhooks/reapi.h>
+
+#include <cssdk/dll/player.h>
 
 struct AddPlayerItemEvent
 {

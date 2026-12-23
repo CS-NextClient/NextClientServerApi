@@ -1,11 +1,12 @@
 #pragma once
+
+#include <cstdint>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-#include <cstdint>
 
-#include "server_events/ServerEventsManager.h"
+#include "services/server_events/ServerEventsManager.h"
 #include "utils/msg_ex.h"
 
 class StringRegistry
@@ -20,8 +21,11 @@ public:
     explicit StringRegistry(ServerEventsManager& server_events_manager);
 
     uint16_t GetOrRegister(const std::string& str);
-    void EnsureSent(ClientId client, uint16_t string_id);
+    uint16_t GetOrRegisterForClient(ClientId client, const std::string& str);
+    bool EnsureSent(ClientId client, uint16_t string_id, int* available = nullptr);
     bool EnsureSent(ClientId client, const std::vector<uint16_t>& string_ids);
+    bool is_available() const;
+    bool is_full(ClientId client) const;
     void EnsureSentForAll(uint16_t string_id);
 
 private:

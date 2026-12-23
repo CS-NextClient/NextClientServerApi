@@ -1,5 +1,8 @@
 #include "NclmProtocol.h"
 
+#include <optional>
+#include <string_view>
+
 #include <easylogging++.h>
 
 #include <amxx/api.h>
@@ -50,6 +53,11 @@ sigslot::signal<PlatformReceivedEvent>& NclmProtocol::on_platform_received()
     return on_platform_received_;
 }
 
+sigslot::signal<ClientFeaturesEvent>& NclmProtocol::on_client_features()
+{
+    return on_client_features_;
+}
+
 void NclmProtocol::NclMessageHandler(ClientId client, NCLM_C2S opcode, int32_t payload_size)
 {
     switch (opcode)
@@ -73,6 +81,10 @@ void NclmProtocol::NclMessageHandler(ClientId client, NCLM_C2S opcode, int32_t p
         case NCLM_C2S::CLIENT_PLATFORM:
             ClientPlatformHandler(client, payload_size);
             break;
+
+        case NCLM_C2S::SUPPORTED_FEATURES:
+            ClientFeaturesHandler(client, payload_size);
+            break;
     }
 }
 
@@ -92,7 +104,7 @@ void NclmProtocol::VerificationRequestHandler(ClientId client)
         return;
     }
 
-    VerificationPayload& player_data = it->second;
+    VerificationPayload& player_data = it->second.verification;
 
     if (!player_data.payload.empty())
     {
@@ -126,7 +138,7 @@ void NclmProtocol::VerificationChallengeHandler(ClientId client)
         return;
     }
 
-    const VerificationPayload& verification_payload = it->second;
+    const VerificationPayload& verification_payload = it->second.verification;
 
     if (verification_payload.payload.empty())
     {
@@ -150,6 +162,14 @@ void NclmProtocol::DeclareVersionHandler(ClientId client)
         return;
     }
 
+    auto it = player_data_.find(client);
+
+    if (it == player_data_.end())
+    {
+        return;
+    }
+
+    it->second.declared = true;
     on_client_auth_(ClientAuthEvent{client, client_version, false});
 }
 
@@ -163,7 +183,7 @@ void NclmProtocol::HardwareIdHandler(ClientId client, int32_t payload_size)
         return;
     }
 
-    const VerificationPayload& verification_payload = it->second;
+    const VerificationPayload& verification_payload = it->second.verification;
 
     if (payload_size <= 0)
     {
@@ -238,6 +258,23 @@ void NclmProtocol::ClientPlatformHandler(ClientId client, int32_t payload_size)
     on_platform_received_(PlatformReceivedEvent{client, static_cast<NCLM_PLATFORM>(platform)});
 }
 
+void NclmProtocol::ClientFeaturesHandler(ClientId client, int32_t payload_size)
+{
+    if (payload_size < 0)
+    {
+        return;
+    }
+
+    const cssdk::SizeBuf* message = rehlds_api::Funcs()->get_net_message();
+    const char* data = reinterpret_cast<const char*>(message->data) + *rehlds_api::Funcs()->get_msg_read_count();
+    std::optional<ClientFeatures> features = ClientFeatures::Parse(std::string_view(data, payload_size));
+
+    if (features)
+    {
+        on_client_features_(ClientFeaturesEvent{client, *features});
+    }
+}
+
 void NclmProtocol::ClientMessageHandler(cssdk::ReHookHandleNetCommand* hookchain, cssdk::IGameClient* client, cssdk::uint8 opcode)
 {
     if (opcode != clc_ncl_message)
@@ -275,10 +312,18 @@ void NclmProtocol::ClientMessageHandler(cssdk::ReHookHandleNetCommand* hookchain
             return;
         }
 
-        // the actual message size includes the message size and the opcode,
-        // we must subtract them because we read them earlier
-        int32_t payload_size = nclm_message_size - static_cast<int32_t>(sizeof(int32_t)) - static_cast<int32_t>(sizeof(uint8_t));
-        int32_t full_message_size = *rehlds_api::Funcs()->get_msg_read_count() + payload_size;
+        // The size starts at the length field and includes the opcode.
+        constexpr int kHeaderSize = sizeof(int32_t) + sizeof(uint8_t);
+        int start = *rehlds_api::Funcs()->get_msg_read_count() - kHeaderSize;
+
+        if (nclm_message_size < kHeaderSize || nclm_message_size > rehlds_api::Funcs()->get_net_message()->cur_size - start)
+        {
+            *rehlds_api::Funcs()->get_msg_bad_read() = TRUE;
+            return;
+        }
+
+        int32_t payload_size = nclm_message_size - kHeaderSize;
+        int32_t full_message_size = start + nclm_message_size;
 
         NclMessageHandler(client_id, nclm_opcode, payload_size);
 
@@ -307,7 +352,7 @@ void NclmProtocol::ServerActivatedHandler(ServerActivatedEvent event)
     player_data_.clear();
     for (ClientId i = 1; i <= event.client_max; i++)
     {
-        player_data_[i] = VerificationPayload();
+        player_data_.try_emplace(i);
     }
 
     verifier_.ReloadPublicKeys();
@@ -321,11 +366,17 @@ void NclmProtocol::SendServerInfoHandler(ClientId client)
         return;
     }
 
-    std::vector<uint8_t>& payload = it->second.encrypted_payload;
+    ClientData& data = it->second;
+    std::vector<uint8_t>& payload = data.verification.encrypted_payload;
+
+    if (data.declared || !payload.empty())
+    {
+        data.declared = false;
+        SendServerHello(client);
+    }
 
     if (!payload.empty())
     {
-        SendServerHello(client);
         SendVerificationPayload(client, payload);
         payload.clear();
     }
@@ -333,7 +384,7 @@ void NclmProtocol::SendServerInfoHandler(ClientId client)
 
 void NclmProtocol::ClientConnectBeginHandler(ClientId client)
 {
-    player_data_[client] = VerificationPayload{};
+    player_data_[client] = ClientData{};
 }
 
 void NclmProtocol::ClientDropConnectionHandler(ClientDropConnectionEvent event)
@@ -344,7 +395,7 @@ void NclmProtocol::ClientDropConnectionHandler(ClientDropConnectionEvent event)
         return;
     }
 
-    it->second = VerificationPayload{};
+    it->second = ClientData{};
 }
 
 void NclmProtocol::SendServerHello(ClientId client)
