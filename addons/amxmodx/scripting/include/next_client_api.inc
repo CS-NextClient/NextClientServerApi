@@ -162,8 +162,8 @@ native eNclUsing:ncl_is_using_nextclient(id);
 native bool:ncl_get_nextclient_version(id, &major = 0, &minor = 0, &patch = 0);
 
 /**
- * Returns the current feature mask for the player. Clients advertise
- * advanced_radar_v1 independently of their version.
+ * Returns the current feature mask for the player. Clients advertise materials_v1
+ * and advanced_radar_v1 independently of each other and of their version.
  * The mask can change during play.
  *
  * @param id        Client index

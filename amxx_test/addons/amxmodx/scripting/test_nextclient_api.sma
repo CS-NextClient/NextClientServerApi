@@ -272,6 +272,15 @@ public cmd_ncl_get_supported_features(id) {
         }
     }
 
+    if (bitsum & NCL_FEATURE_MATERIALS_V1) {
+        add(result, charsmax(result), "NCL_FEATURE_MATERIALS_V1");
+        bitsum &= ~NCL_FEATURE_MATERIALS_V1;
+
+        if (bitsum > any:0) {
+            add(result, charsmax(result), " | ");
+        }
+    }
+
     if (bitsum & NCL_FEATURE_ADVANCED_RADAR_V1) {
         add(result, charsmax(result), "NCL_FEATURE_ADVANCED_RADAR_V1");
         bitsum &= ~NCL_FEATURE_ADVANCED_RADAR_V1;
@@ -933,7 +942,7 @@ public test_ncl_mat_upload_preset() {
     }
 
     log_to_file(LOG_FILE, "Material preset uploaded: %s", MAT_PRESET_FILE);
-    log_to_file(LOG_FILE, "* The client needs r_studio_shader 1 to draw materials at all.");
+    log_to_file(LOG_FILE, "* Materials require shader rendering. Through-wall rendering also requires NCL_FEATURE_MATERIALS_V1.");
     log_to_file(LOG_FILE, "* golden_*: brass, blotchy, tiled eight times over.");
     log_to_file(LOG_FILE, "* blue_steel_*: blue, evenly scratched, once over.");
     log_to_file(LOG_FILE, "* Two signs apart on purpose - a check where both outcomes look alike is not a check.");

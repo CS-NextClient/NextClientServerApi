@@ -520,7 +520,7 @@ int main()
         protocol.on_client_features()(ClientFeaturesEvent{id, *features});
     };
 
-    report(2, "advanced_radar_v1\0"sv);
+    report(2, "materials_v1\0advanced_radar_v1\0"sv);
     Require(!clients.GetSupportedFeatures(2), "feature names alone do not authenticate the client");
 
     protocol.on_client_auth()(ClientAuthEvent{2, "2.7.0", true});
@@ -530,7 +530,7 @@ int main()
             "2.6.0 and newer versions publish extended ammo in the Pawn feature mask");
     Require(!(clients.GetSupportedFeatures(3) & (1 << 11)), "older clients do not support extended ammo");
 
-    int reported_features = FEATURE_ADVANCED_RADAR_V1;
+    int reported_features = FEATURE_ADVANCED_RADAR_V1 | FEATURE_MATERIALS_V1;
     Require((clients.GetSupportedFeatures(2) & reported_features) == reported_features, "authentication preserves an early feature list");
     Require(!(clients.GetSupportedFeatures(1) & reported_features), "a version alone grants no reported features");
 
@@ -543,20 +543,26 @@ int main()
         }
     });
 
+    report(1, "materials_v1\0"sv);
+    Require((clients.GetSupportedFeatures(1) & reported_features) == FEATURE_MATERIALS_V1, "materials alone do not imply radar");
+
     report(1, "advanced_radar_v1\0"sv);
     Require((clients.GetSupportedFeatures(1) & reported_features) == (1 << 10), "a replacement list can advertise only radar");
 
     report(1, "advanced_radar_v2\0shader_renderer\0unknown\0"sv);
     Require(!(clients.GetSupportedFeatures(1) & reported_features), "unrecognized names do not enable features");
 
-    subscription.disconnect();
-    Require(removed == std::vector<int>{FEATURE_ADVANCED_RADAR_V1}, "record withdrawals before the next frame");
+    report(1, "materials_v1\0advanced_radar_v1\0"sv);
+    report(1, "advanced_radar_v1\0materials_v1\0"sv);
 
-    report(3, "unknown\0advanced_radar_v1\0advanced_radar_v1\0"sv);
-    Require((clients.GetSupportedFeatures(3) & reported_features) == reported_features, "compatible client can declare radar support");
+    subscription.disconnect();
+    Require(removed == std::vector<int>{FEATURE_MATERIALS_V1, FEATURE_ADVANCED_RADAR_V1}, "record withdrawals before the next frame");
+
+    report(3, "unknown\0advanced_radar_v1\0advanced_radar_v1\0materials_v1\0"sv);
+    Require((clients.GetSupportedFeatures(3) & reported_features) == reported_features, "compatible client can declare both features");
     Require(!(clients.GetSupportedFeatures(3) & FEATURE_EXTENDED_AMMO), "named features do not bypass other version checks");
 
-    Require(!ClientFeatures::Parse("unknown\0advanced_radar_v1"sv), "a truncated list is rejected as a whole");
+    Require(!ClientFeatures::Parse("materials_v1\0advanced_radar_v1"sv), "a truncated list is rejected as a whole");
     Require(!ClientFeatures::Parse("advanced_radar_v1\0\0"sv), "empty feature names are invalid");
 
     report(2, {});
@@ -680,6 +686,9 @@ int main()
     report(1, "advanced_radar_v1\0"sv);
     events.on_player_think_post()(1);
     Require(clients.IsClientReady(1) && clients.GetSupportedFeatures(1) == FEATURE_ADVANCED_RADAR_V1, "radar-only compatible client");
+
+    report(1, "materials_v1\0"sv);
+    Require(clients.GetSupportedFeatures(1) == (1 << 9), "materials-only compatible client");
 
     report(1, {});
     Require(!clients.GetSupportedFeatures(1), "withdrawal clears the last reported feature");

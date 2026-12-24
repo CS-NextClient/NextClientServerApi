@@ -19,6 +19,10 @@ std::optional<ClientFeatures> ClientFeatures::Parse(std::string_view payload)
         {
             features.advanced_radar_v1 = true;
         }
+        else if (name == "materials_v1")
+        {
+            features.materials_v1 = true;
+        }
 
         payload.remove_prefix(end + 1);
     }

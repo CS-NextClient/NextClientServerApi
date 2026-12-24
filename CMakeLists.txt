@@ -303,7 +303,7 @@ if (NEXTCLIENTAPI_BUILD_TESTS)
             HAS_CSSDK_LIB HAS_METAMOD_LIB HAS_MHOOKS_LIB HAS_AMXX_LIB USE_METAMOD NOMINMAX _CRT_SECURE_NO_WARNINGS
             ELPP_THREAD_SAFE ELPP_DISABLE_DEFAULT_CRASH_HANDLING ELPP_NO_DEFAULT_LOG_FILE)
     target_link_libraries(material-entity-sync-tests PRIVATE Pal::Sigslot kangaru::kangaru easyloggingpp::easyloggingpp)
-    foreach (scenario IN ITEMS repeated-preset-snapshot recipient-routing recipient-compatibility native-float-cells
+    foreach (scenario IN ITEMS repeated-preset-snapshot recipient-routing materials-only-client recipient-compatibility native-float-cells
             invalid-index registration-boundary registration-capacity string-registration-conflict destroy-registration-conflict binding-admission parameter-admission
             stale-unbind unbind-admission sync-identity same-identity reuse-before-bind reuse-before-param reuse-after-bind reuse-after-param
             ownership-new-bind ownership-new-param ownership-new-clear ownership-new-unbind ownership-new-enable ownership-new-disable ownership-new-refresh

@@ -9,6 +9,7 @@
 #include <metamod/engine.h>
 
 #include "EntitySyncPackets.h"
+#include "services/INextClientAPI.h"
 #include "utils/msg_ex.h"
 
 using namespace ncl_entity;
@@ -17,6 +18,8 @@ using namespace msg_ex;
 
 namespace
 {
+    constexpr uint8_t kMaterialTypeId = static_cast<uint8_t>(EntityTypeId::Material);
+
     std::vector<EntitySyncPackets::Field> PacketSchema(const EntityTypeDescriptor& type)
     {
         std::vector<EntitySyncPackets::Field> fields;
@@ -50,6 +53,7 @@ EntitySync::EntitySync(ServerEventsManager& server_events_manager, StringRegistr
     server_events_manager.on_client_disconnected().connect(&EntitySync::ClientDisconnectedHandler, this);
     server_events_manager.on_server_activated().connect(&EntitySync::ServerActivatedHandler, this);
     server_events_manager.on_frame().connect(&EntitySync::FrameHandler, this);
+    next_client_api_.on_features_removed().connect(&EntitySync::FeaturesRemovedHandler, this);
 }
 
 void EntitySync::RegisterType(EntityTypeDescriptor& descriptor)
@@ -171,7 +175,7 @@ uint16_t EntitySync::Create(
             continue;
         }
 
-        if (ClientSupportsEntitySync(i) && IsEntityVisibleToClient(i, entity))
+        if (ClientSupportsEntityType(i, entity.type_id) && IsEntityVisibleToClient(i, entity))
         {
             SendEntityCreate(i, entity);
         }
@@ -355,17 +359,12 @@ void EntitySync::ServerActivatedHandler(ServerActivatedEvent event)
 
 void EntitySync::ClientFirstFrameHandler(ClientId client)
 {
-    if (!ClientSupportsEntitySync(client))
-    {
-        return;
-    }
-
     clients_ready_for_sync_.insert(client);
 
     auto& visible_set = client_visible_entities_[client];
     for (const auto& [_, entity] : entities_)
     {
-        if (visible_set.count(entity.entity_id))
+        if (visible_set.count(entity.entity_id) || !ClientSupportsEntityType(client, entity.type_id))
         {
             continue;
         }
@@ -375,6 +374,29 @@ void EntitySync::ClientFirstFrameHandler(ClientId client)
             SendEntityCreate(client, entity);
         }
     }
+}
+
+void EntitySync::FeaturesRemovedHandler(ClientId client, int features)
+{
+    if (!(features & FEATURE_MATERIALS_V1) || ClientSupportsEntityType(client, kMaterialTypeId))
+    {
+        return;
+    }
+
+    auto visible = client_visible_entities_.find(client);
+
+    if (visible == client_visible_entities_.end())
+    {
+        return;
+    }
+
+    // Queue destroys after any creates still in transit and before a renewed snapshot.
+    for (uint16_t entity_id : visible->second)
+    {
+        SendEntityDestroy(client, entities_.at(entity_id));
+    }
+
+    client_visible_entities_.erase(visible);
 }
 
 void EntitySync::ClientDisconnectedHandler(ClientId client)
@@ -479,7 +501,7 @@ void EntitySync::FrameHandler()
                 continue;
             }
 
-            if (!ClientSupportsEntitySync(i))
+            if (!ClientSupportsEntityType(i, entity.type_id))
             {
                 continue;
             }
@@ -667,7 +689,7 @@ void EntitySync::BroadcastEntityUpdate(SyncedEntity& entity, uint16_t field_mask
 {
     for (int i = 1; i <= rehlds_api::ServerStatic()->GetMaxClients(); ++i)
     {
-        if (!ClientSupportsEntitySync(i))
+        if (!ClientSupportsEntityType(i, entity.type_id))
         {
             continue;
         }
@@ -698,8 +720,15 @@ void EntitySync::BroadcastEntityUpdate(SyncedEntity& entity, uint16_t field_mask
     }
 }
 
-bool EntitySync::ClientSupportsEntitySync(ClientId client) const
+bool EntitySync::ClientSupportsEntityType(ClientId client, uint8_t type_id) const
 {
     NextClientVersion version;
-    return next_client_api_.GetNextClientVersion(client, version) && version >= NextClientVersion{2, 5, 0};
+
+    if (!next_client_api_.GetNextClientVersion(client, version))
+    {
+        return false;
+    }
+
+    return version >= NextClientVersion{2, 5, 0} ||
+           (type_id == kMaterialTypeId && (next_client_api_.GetSupportedFeatures(client) & FEATURE_MATERIALS_V1));
 }

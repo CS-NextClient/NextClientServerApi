@@ -1239,6 +1239,23 @@ namespace
         g_Registrations.clear();
     }
 
+    void CheckRegistryLifetime()
+    {
+        ServerEventsManager events;
+
+        {
+            StringRegistry strings(events);
+
+            Require(events.on_server_activated().slot_count() == 1, "subscribe to map changes");
+            Require(events.on_client_connecting().slot_count() == 1, "subscribe to new clients");
+            Require(events.on_client_disconnected().slot_count() == 1, "subscribe to disconnects");
+        }
+
+        Require(events.on_server_activated().slot_count() == 0, "release the map subscription with the registry");
+        Require(events.on_client_connecting().slot_count() == 0, "release the connection subscription with the registry");
+        Require(events.on_client_disconnected().slot_count() == 0, "release the disconnect subscription with the registry");
+    }
+
     void CheckValidation()
     {
         float nan = std::numeric_limits<float>::quiet_NaN();
@@ -1361,6 +1378,7 @@ sigslot::signal<>& ServerEventsManager::on_frame() noexcept
 int main()
 {
     SetupEngine();
+    CheckRegistryLifetime();
 
     ServerEventsManager events;
     ModEventsManager mod_events;

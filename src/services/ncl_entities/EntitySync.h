@@ -1,4 +1,6 @@
 #pragma once
+
+#include <cstdint>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -11,7 +13,6 @@
 #include "services/server_events/ServerEventsManager.h"
 #include "services/StringRegistry.h"
 #include "services/INextClientInfo.h"
-#include "services/nclm_protocol/NclmProtocol.h"
 #include "utils/msg_ex.h"
 
 class EntitySync : public sigslot::observer
@@ -54,6 +55,7 @@ public:
 private:
     void ServerActivatedHandler(ServerActivatedEvent event);
     void ClientFirstFrameHandler(ClientId client);
+    void FeaturesRemovedHandler(ClientId client, int features);
     void ClientDisconnectedHandler(ClientId client);
     void FrameHandler();
 
@@ -73,7 +75,7 @@ private:
 
     void BroadcastEntityUpdate(ncl_entity::SyncedEntity& entity, uint16_t field_mask);
 
-    bool ClientSupportsEntitySync(ClientId client) const;
+    bool ClientSupportsEntityType(ClientId client, uint8_t type_id) const;
 };
 
 struct EntitySyncService

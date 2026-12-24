@@ -6,10 +6,12 @@
 #include <unordered_set>
 #include <vector>
 
+#include <sigslot/signal.hpp>
+
 #include "services/server_events/ServerEventsManager.h"
 #include "utils/msg_ex.h"
 
-class StringRegistry
+class StringRegistry : public sigslot::observer
 {
     std::unordered_map<std::string, uint16_t> string_to_id_;
     std::unordered_map<uint16_t, std::string> id_to_value_;

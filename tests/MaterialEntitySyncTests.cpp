@@ -411,6 +411,7 @@ namespace
         Fixture fixture(1, false);
         g_ConflictingMessage.clear();
 
+        fixture.client.clients[1].version = NextClientVersion{0, 0, 0};
         fixture.events.on_client_first_frame()(1);
 
         Require(fixture.materials.Bind(&fixture.edicts[2], "preset", "material"), "server accepts the binding");
@@ -682,7 +683,9 @@ namespace
         Fixture fixture(6, false);
         fixture.client.clients[3].ready = false;
         fixture.client.clients[4].version = NextClientVersion{2, 5, 0};
+        fixture.client.clients[4].features = 0;
         fixture.client.clients[5].version = NextClientVersion{2, 4, 0};
+        fixture.client.clients[5].features = 0;
         fixture.client.clients[6].known = false;
         g_Visible[2] = false;
         cssdk::Edict* entity = &fixture.edicts[7];
@@ -708,7 +711,7 @@ namespace
             }
             Require(state.params == expected, "recipient reconstructs all current parameters");
         };
-        Require(decoder.clients.size() == 3, "only visible known clients at version 2.5 or newer receive entity packets");
+        Require(decoder.clients.size() == 3, "version 2.5 allows ordinary delivery without a materials declaration");
         check(1, Bits(0.5f), false);
         check(3, Bits(0.5f), false);
         check(4, Bits(0.5f), false);
@@ -723,6 +726,11 @@ namespace
         fixture.Frame();
         decoder.Read();
         check(2, Bits(0.5f), false);
+        fixture.client.clients[2].features = 0;
+
+        fixture.client.on_features_removed()(2, FEATURE_MATERIALS_V1);
+        Require(g_Messages.empty(), "withdrawal preserves ordinary assignments for version 2.5 and later");
+
         g_Visible[1] = false;
         fixture.Frame();
         Require(
@@ -768,9 +776,69 @@ namespace
         );
     }
 
+    void MaterialsOnlyClient()
+    {
+        Fixture fixture(1, false);
+        ClientInfo::State& client = fixture.client.clients[1];
+        client.version = NextClientVersion{0, 0, 0};
+        client.features = FEATURE_ADVANCED_RADAR_V1;
+
+        cssdk::Edict* entity = &fixture.edicts[2];
+        Require(fixture.materials.Bind(entity, "preset", "material"), "initial binding accepted");
+
+        fixture.events.on_client_first_frame()(1);
+        fixture.Frame();
+        Require(g_Messages.empty(), "radar alone does not grant material assignments");
+
+        client.features = FEATURE_MATERIALS_V1;
+        fixture.Frame();
+
+        TransportDecoder decoder;
+        decoder.Read();
+
+        Require(decoder.clients.count(1) == 1, "materials declaration after the first frame enables delivery");
+
+        const std::map<uint16_t, MaterialState>& entities = decoder.clients.at(1).entities;
+
+        Require(entities.at(1).bindings == IdPairs{{1, 2}}, "materials-only client receives the current binding");
+
+        ncl_entity::EntityTypeDescriptor descriptor;
+        descriptor.type_id = 254;
+        fixture.sync.RegisterType(descriptor);
+        Require(fixture.sync.Create(254, &fixture.edicts[3], {}, ncl_entity::VisibilityReference::Broadcast()), "other type created");
+        fixture.Frame();
+        Require(g_Messages.empty(), "materials alone do not enable other entity types");
+
+        Require(fixture.materials.SetParam(entity, "", "wear", 0.25f), "parameter accepted");
+        decoder.Read();
+        Require(entities.at(1).params.at(3) == Bits(0.25f), "materials-only client receives changes");
+
+        cssdk::Edict* pending = &fixture.edicts[4];
+        Require(fixture.materials.Bind(pending, "preset", "material"), "second binding accepted");
+        Require(!g_Messages.empty(), "the second create is still in transit");
+
+        client.features = 0;
+        fixture.client.on_features_removed()(1, FEATURE_MATERIALS_V1);
+        size_t queued = g_Messages.size();
+
+        fixture.materials.Clear(pending);
+        Require(fixture.materials.SetParam(entity, "", "wear", 0.75f), "parameter changed during withdrawal");
+        Require(g_Messages.size() == queued, "withdrawal stops incremental delivery");
+
+        client.features = FEATURE_MATERIALS_V1;
+        decoder.Read();
+
+        Require(entities.empty(), "withdrawal retires all assignments, including creates in transit");
+
+        fixture.Frame();
+        decoder.Read();
+        Require(entities.at(1).params.at(3) == Bits(0.75f), "renewed declaration restores the complete assignment");
+    }
+
     void RecipientCompatibility()
     {
         Fixture fixture(6, false);
+        fixture.client.clients[2].version = NextClientVersion{0, 0, 0};
         fixture.client.clients[3].ready = false;
         fixture.client.clients[4].features = FEATURE_ADVANCED_RADAR_V1;
         fixture.client.clients[5].version = NextClientVersion{2, 5, 0};
@@ -794,6 +862,9 @@ namespace
         }
         fixture.client.clients[3].ready = true;
         Require(authorized(3), "readiness transition enables a compatible recipient");
+        fixture.client.clients[2].features = 0;
+        Require(!authorized(2), "withdrawing materials immediately stops the visibility override");
+        fixture.client.clients[2].features = FEATURE_MATERIALS_V1;
         fixture.client.clients[2].ready = false;
         fixture.events.on_client_disconnected()(2);
         Require(!authorized(2), "disconnected unready recipient loses the visibility override");
@@ -908,6 +979,7 @@ int main(int argc, char** argv)
         {"ownership-other-type", [] { RecycledId(false, OwnershipAction::Bind, true); }},
         {"repeated-preset-snapshot", RepeatedPresetSnapshot},
         {"recipient-routing", RecipientRouting},
+        {"materials-only-client", MaterialsOnlyClient},
         {"recipient-compatibility", RecipientCompatibility},
         {"native-float-cells", NativeFloatCells},
         {"invalid-index", InvalidIndex},
