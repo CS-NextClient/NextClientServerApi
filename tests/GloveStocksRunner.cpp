@@ -144,6 +144,10 @@ namespace
         {
             throw std::runtime_error("gloves must not clear unrelated materials");
         }
+        if ((name == "ncl_mat_bind" || name == "ncl_mat_unbind") && (p[0] != 4 * sizeof(cell) || p[4] != 0))
+        {
+            throw std::runtime_error("glove bindings require the default shared recipient");
+        }
         if (name == "ncl_mat_bind")
         {
             ++g_BindCalls;

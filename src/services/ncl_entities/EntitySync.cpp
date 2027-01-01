@@ -1,6 +1,7 @@
 #include "EntitySync.h"
 
 #include <algorithm>
+#include <utility>
 
 #include <easylogging++.h>
 
@@ -19,6 +20,16 @@ using namespace msg_ex;
 namespace
 {
     constexpr uint8_t kMaterialTypeId = static_cast<uint8_t>(EntityTypeId::Material);
+
+    std::pair<ClientId, ClientId> RecipientRange(const SyncedEntity& entity)
+    {
+        if (entity.recipient)
+        {
+            return {entity.recipient, entity.recipient};
+        }
+
+        return {1, rehlds_api::ServerStatic()->GetMaxClients()};
+    }
 
     std::vector<EntitySyncPackets::Field> PacketSchema(const EntityTypeDescriptor& type)
     {
@@ -77,7 +88,8 @@ uint16_t EntitySync::Create(
     uint8_t type_id,
     cssdk::Edict* bound_edict,
     std::unordered_map<uint16_t, FieldValue> fields,
-    const VisibilityReference& initial_visibility
+    const VisibilityReference& initial_visibility,
+    ClientId recipient
 )
 {
     if (!types_.count(type_id))
@@ -92,11 +104,20 @@ uint16_t EntitySync::Create(
         return 0;
     }
 
+    if (recipient < 0 || recipient > rehlds_api::ServerStatic()->GetMaxClients())
+    {
+        LOG(ERROR) << "[NclEntitySync] Create: invalid recipient " << recipient;
+        return 0;
+    }
+
+    SyncedEntity entity;
+    entity.recipient = recipient;
+    SyncedEntity* shared = nullptr;
     for (auto it = entities_.begin(); it != entities_.end();)
     {
         const auto current = it++;
         const uint16_t existing_id = current->first;
-        const SyncedEntity& existing_entity = current->second;
+        SyncedEntity& existing_entity = current->second;
 
         if (existing_entity.bound_edict != bound_edict)
         {
@@ -109,10 +130,24 @@ uint16_t EntitySync::Create(
             continue;
         }
 
-        if (existing_entity.type_id == type_id)
+        if (existing_entity.type_id != type_id)
+        {
+            continue;
+        }
+
+        if (existing_entity.recipient == recipient)
         {
             LOG(WARNING) << "[NclEntitySync] Create: bound_edict already has entity_id=" << existing_id;
             return existing_id;
+        }
+
+        if (!recipient)
+        {
+            entity.private_recipients.set(existing_entity.recipient);
+        }
+        else if (!existing_entity.recipient)
+        {
+            shared = &existing_entity;
         }
     }
 
@@ -140,7 +175,6 @@ uint16_t EntitySync::Create(
         return 0;
     }
 
-    SyncedEntity entity;
     entity.type_id = type_id;
     entity.entity_id = entity_id;
     entity.bound_edict = bound_edict;
@@ -166,9 +200,20 @@ uint16_t EntitySync::Create(
         return 0;
     }
 
+    if (shared)
+    {
+        shared->private_recipients.set(recipient);
+        auto visible = client_visible_entities_.find(recipient);
+        if (visible != client_visible_entities_.end() && visible->second.erase(shared->entity_id))
+        {
+            SendEntityDestroy(recipient, *shared);
+        }
+    }
+
     // Only push to clients that are already past their first frame; the rest
     // receive this entity from ClientFirstFrameHandler (avoids duplicate create).
-    for (int i = 1; i <= rehlds_api::ServerStatic()->GetMaxClients(); ++i)
+    const auto [first, last] = RecipientRange(entity);
+    for (int i = first; i <= last; ++i)
     {
         if (!clients_ready_for_sync_.count(i))
         {
@@ -304,12 +349,18 @@ bool EntitySync::Exists(uint16_t entity_id) const
     return entity_id != 0 && entities_.count(entity_id) > 0;
 }
 
-bool EntitySync::IsBoundTo(uint16_t entity_id, uint8_t type_id, const cssdk::Edict* bound_edict, int serial_number) const
+bool EntitySync::IsBoundTo(
+    uint16_t entity_id,
+    uint8_t type_id,
+    const cssdk::Edict* bound_edict,
+    int serial_number,
+    ClientId recipient
+) const
 {
     auto it = entities_.find(entity_id);
 
     return it != entities_.end() && it->second.type_id == type_id && it->second.bound_edict == bound_edict &&
-           it->second.last_serialnumber == serial_number;
+           it->second.last_serialnumber == serial_number && it->second.recipient == recipient;
 }
 
 void EntitySync::Destroy(uint16_t entity_id)
@@ -320,13 +371,28 @@ void EntitySync::Destroy(uint16_t entity_id)
         return;
     }
 
-    for (int i = 1; i <= rehlds_api::ServerStatic()->GetMaxClients(); ++i)
+    const SyncedEntity& removed = it->second;
+    const auto [first, last] = RecipientRange(removed);
+    for (int i = first; i <= last; ++i)
     {
         auto cv_it = client_visible_entities_.find(i);
         if (cv_it != client_visible_entities_.end() && cv_it->second.count(entity_id))
         {
             SendEntityDestroy(i, it->second);
             cv_it->second.erase(entity_id);
+        }
+    }
+
+    if (removed.recipient)
+    {
+        for (auto& [id, shared] : entities_)
+        {
+            if (!shared.recipient && shared.type_id == removed.type_id && shared.bound_edict == removed.bound_edict &&
+                shared.last_serialnumber == removed.last_serialnumber)
+            {
+                shared.private_recipients.reset(removed.recipient);
+                break;
+            }
         }
     }
     entities_.erase(it);
@@ -494,7 +560,8 @@ void EntitySync::FrameHandler()
             ApplyFieldUpdate(entity, type, field.field_bit, field.getter(entity.bound_edict), field_mask);
         }
 
-        for (int i = 1; i <= rehlds_api::ServerStatic()->GetMaxClients(); ++i)
+        const auto [first, last] = RecipientRange(entity);
+        for (int i = first; i <= last; ++i)
         {
             if (!clients_ready_for_sync_.count(i))
             {
@@ -549,6 +616,11 @@ void EntitySync::FrameHandler()
 
 bool EntitySync::IsEntityVisibleToClient(ClientId client, const SyncedEntity& entity) const
 {
+    if ((entity.recipient && entity.recipient != client) || entity.private_recipients.test(client))
+    {
+        return false;
+    }
+
     if (entity.visibility_ref.mode == VisibilityRefMode::BROADCAST)
     {
         return true;
@@ -687,7 +759,8 @@ void EntitySync::SendEntityDestroy(ClientId client, const SyncedEntity& entity)
 
 void EntitySync::BroadcastEntityUpdate(SyncedEntity& entity, uint16_t field_mask)
 {
-    for (int i = 1; i <= rehlds_api::ServerStatic()->GetMaxClients(); ++i)
+    const auto [first, last] = RecipientRange(entity);
+    for (int i = first; i <= last; ++i)
     {
         if (!ClientSupportsEntityType(i, entity.type_id))
         {

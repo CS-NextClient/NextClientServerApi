@@ -43,14 +43,15 @@ public:
         uint8_t type_id,
         cssdk::Edict* bound_edict,
         std::unordered_map<uint16_t, ncl_entity::FieldValue> fields,
-        const ncl_entity::VisibilityReference& initial_visibility
+        const ncl_entity::VisibilityReference& initial_visibility,
+        ClientId recipient = 0
     );
     void Update(uint16_t entity_id, const std::unordered_map<uint16_t, ncl_entity::FieldValue>& fields);
     void Update(uint16_t entity_id, uint16_t field_bit, ncl_entity::FieldValue value);
     void Destroy(uint16_t entity_id);
     void SetAnchor(uint16_t entity_id, const ncl_entity::VisibilityReference& visibility_ref);
     bool Exists(uint16_t entity_id) const;
-    bool IsBoundTo(uint16_t entity_id, uint8_t type_id, const cssdk::Edict* bound_edict, int serial_number) const;
+    bool IsBoundTo(uint16_t entity_id, uint8_t type_id, const cssdk::Edict* bound_edict, int serial_number, ClientId recipient = 0) const;
 
 private:
     void ServerActivatedHandler(ServerActivatedEvent event);

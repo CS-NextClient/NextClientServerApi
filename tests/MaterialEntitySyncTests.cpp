@@ -304,6 +304,16 @@ namespace
             }
         }
 
+        bool Packs(int index, ClientId client)
+        {
+            cssdk::Edict* entity = &edicts[index];
+            metamod::gamedll::detail::dll_hooks->add_to_full_pack(nullptr, index, entity, &edicts[client], 0, 0, nullptr);
+            metamod::engine::detail::engine_hooks->check_visibility(entity, nullptr);
+            const bool result = meta_globals.result == metamod::Result::Supercede;
+            metamod::gamedll::detail::dll_post_hooks->add_to_full_pack(nullptr, index, entity, &edicts[client], 0, 0, nullptr);
+            return result;
+        }
+
         void Frame()
         {
             server_data.time += 1.0;
@@ -314,11 +324,14 @@ namespace
     void InvalidIndex()
     {
         Fixture fixture;
+        Amx amx{};
+        cell params[]{2 * sizeof(cell), 7, 0};
+        Require(ncl_mat_clear(&amx, params), "last valid edict index is accepted");
         for (int index : {-1, 0, 8, 9, INT_MAX})
         {
-            Require(EntityOf(index) == nullptr, "material native must reject invalid index before conversion");
+            params[1] = index;
+            Require(!ncl_mat_clear(&amx, params), "material native must reject invalid index before conversion");
         }
-        Require(EntityOf(7) == &fixture.edicts[7], "last valid edict index is accepted");
     }
 
     void RegistrationBoundary()
@@ -849,13 +862,7 @@ namespace
         entity->vars.model_index = 1;
         Require(fixture.materials.Bind(entity, "preset", "material"), "through-wall source has a binding");
         Require(fixture.materials.SetThroughWalls(entity, true), "through-wall source enabled");
-        const auto authorized = [&](int client) {
-            metamod::gamedll::detail::dll_hooks->add_to_full_pack(nullptr, 7, entity, &fixture.edicts[client], 0, 0, nullptr);
-            metamod::engine::detail::engine_hooks->check_visibility(entity, nullptr);
-            const bool result = fixture.meta_globals.result == metamod::Result::Supercede;
-            metamod::gamedll::detail::dll_post_hooks->add_to_full_pack(nullptr, 7, entity, &fixture.edicts[client], 0, 0, nullptr);
-            return result;
-        };
+        const auto authorized = [&](int client) { return fixture.Packs(7, client); };
         for (int client = 1; client <= 6; ++client)
         {
             Require(authorized(client) == (client <= 2), "only ready recipients with materials V1 receive the visibility override");
@@ -874,6 +881,303 @@ namespace
         Require(authorized(1), "another valid ready recipient remains independent");
     }
 
+    const MaterialState& OnlyMaterial(const TransportDecoder& decoder, ClientId client)
+    {
+        const auto& entities = decoder.clients.at(client).entities;
+        Require(entities.size() == 1, "one effective assignment per source and recipient");
+        return entities.begin()->second;
+    }
+
+    void PersonalEffects()
+    {
+        Fixture fixture(3);
+        TransportDecoder decoder;
+        cssdk::Edict* entity = &fixture.edicts[4];
+        Require(fixture.materials.Bind(entity, "preset", "base"), "shared binding");
+        Require(fixture.materials.SetParam(entity, "", "uWear", 0.1f), "shared parameter");
+        Require(fixture.materials.SetParam(entity, "", "uOccludedAmount", 0.75f, 1), "private fill on shared material");
+        Require(fixture.materials.SetParam(entity, "", "uWear", 0.3f, 1), "private parameter overrides shared key");
+        Require(fixture.materials.Bind(entity, "preset", "outline", 2), "second private material");
+        Require(fixture.materials.SetParam(entity, "", "uOutlineWidth", 2.0f, 2), "private outline");
+        Require(fixture.materials.Bind(entity, "preset", "extra"), "later shared binding");
+        Require(fixture.materials.SetParam(entity, "", "uWear", 0.5f), "later shared parameter");
+        fixture.Frame();
+        decoder.Read();
+
+        const IdPairs shared{{1, 2}, {1, 7}};
+        Require(OnlyMaterial(decoder, 1).bindings == shared, "recipient inherits all shared materials");
+        Require(OnlyMaterial(decoder, 2).bindings == IdPairs{{1, 2}, {1, 7}, {1, 5}}, "private material comes last");
+        Require(OnlyMaterial(decoder, 3).bindings == shared, "other player keeps shared materials");
+        Require(
+            OnlyMaterial(decoder, 1).params == std::map<uint16_t, uint32_t>{{3, Bits(0.3f)}, {4, Bits(0.75f)}},
+            "private parameter overrides survive shared updates"
+        );
+        Require(
+            OnlyMaterial(decoder, 2).params == std::map<uint16_t, uint32_t>{{3, Bits(0.5f)}, {6, Bits(2.0f)}},
+            "another player inherits shared updates and sees only their own outline"
+        );
+        Require(OnlyMaterial(decoder, 3).params == std::map<uint16_t, uint32_t>{{3, Bits(0.5f)}}, "no effects for third player");
+        Require(
+            !decoder.clients.at(3).strings.count(4) && !decoder.clients.at(3).strings.count(5) && !decoder.clients.at(3).strings.count(6),
+            "private names are never registered for the third player"
+        );
+
+        Require(fixture.materials.Bind(entity, "preset", "base", 2), "duplicate shared pair can have private precedence");
+        decoder.Read();
+        Require(OnlyMaterial(decoder, 2).bindings == IdPairs{{1, 7}, {1, 5}, {1, 2}}, "pair keeps its personal position exactly once");
+        Require(fixture.materials.Unbind(entity, "preset", "base", 2), "remove only private copy");
+        Require(!fixture.materials.Unbind(entity, "preset", "base", 2), "private unbind cannot remove a shared pair");
+        Require(fixture.materials.Clear(entity, 1), "clear recipient one");
+        fixture.Frame();
+        decoder.Read();
+        Require(OnlyMaterial(decoder, 1).params == OnlyMaterial(decoder, 3).params, "clear restores current shared parameters");
+        Require(OnlyMaterial(decoder, 2).bindings == IdPairs{{1, 2}, {1, 7}, {1, 5}}, "other private state survives");
+        Require(fixture.materials.Clear(entity), "global clear succeeds");
+        fixture.Frame();
+        decoder.Read();
+        for (int client : {1, 2, 3})
+        {
+            Require(decoder.clients.at(client).entities.empty(), "global clear removes every scope");
+        }
+    }
+
+    void PersonalVisibility()
+    {
+        Fixture fixture(3, false);
+        TransportDecoder decoder;
+        cssdk::Edict* weapon = &fixture.edicts[4];
+        weapon->vars.owner = &fixture.edicts[2];
+        fixture.edicts[2].vars.model_index = 1;
+        g_Visible.fill(false);
+        Require(fixture.materials.Bind(weapon, "preset", "private", 1), "personal assignment before first frame");
+        Require(fixture.materials.SetThroughWalls(weapon, true, 1), "personal outside-PVS delivery");
+        Require(fixture.materials.Bind(weapon, "preset", "shared"), "shared assignment created after personal");
+        Require(g_Messages.empty(), "assignments wait for the first frame");
+        for (int client : {1, 2, 3})
+        {
+            fixture.events.on_client_first_frame()(client);
+        }
+        decoder.Read();
+        Require(decoder.clients.size() == 1 && OnlyMaterial(decoder, 1).entity_index == 2, "only player one sees the carrier");
+        Require(OnlyMaterial(decoder, 1).bindings == IdPairs{{1, 3}, {1, 2}}, "late shared binding precedes private one");
+        Require(fixture.Packs(2, 1) && !fixture.Packs(2, 3), "only player one receives the carrier outside the PVS");
+        fixture.client.clients[1].ready = false;
+        Require(!fixture.Packs(2, 1), "personal visibility still requires readiness");
+        fixture.client.clients[1].ready = true;
+        fixture.client.clients[1].features = 0;
+        Require(!fixture.Packs(2, 1), "personal visibility still requires materials support");
+        fixture.client.clients[1].features = FEATURE_MATERIALS_V1;
+
+        weapon->vars.owner = &fixture.edicts[5];
+        fixture.edicts[5].vars.model_index = 1;
+        fixture.Frame();
+        decoder.Read();
+        Require(!fixture.Packs(2, 1) && fixture.Packs(5, 1) && !fixture.Packs(5, 3), "personal grant follows the weapon box");
+        Require(OnlyMaterial(decoder, 1).entity_index == 5, "recipient's binding follows the dropped weapon");
+        Require(fixture.materials.SetThroughWalls(weapon, false, 1), "private disable");
+        Require(fixture.materials.SetThroughWalls(weapon, true), "shared grant");
+        fixture.Frame();
+        decoder.Read();
+        Require(!fixture.Packs(5, 1) && fixture.Packs(5, 3), "private disable takes precedence over shared grant");
+        Require(decoder.clients.at(1).entities.empty(), "shared broadcast cannot bypass a private disable");
+        Require(OnlyMaterial(decoder, 3).bindings == IdPairs{{1, 3}}, "outside-PVS shared recipient sees no private material");
+
+        Require(fixture.materials.Clear(weapon, 1), "clear private visibility");
+        fixture.Frame();
+        decoder.Read();
+        Require(fixture.Packs(5, 1) && OnlyMaterial(decoder, 1).bindings == IdPairs{{1, 3}}, "shared grant restored");
+        ++fixture.edicts[5].serial_number;
+        Require(fixture.materials.Bind(weapon, "preset", "extra", 3), "unrelated recipient changes a binding before packing");
+        Require(!fixture.Packs(5, 1), "replacement box does not inherit the grant");
+        fixture.Frame();
+        decoder.Read();
+        Require(decoder.clients.at(1).entities.empty(), "box reuse restores PAS delivery");
+    }
+
+    void PersonalGrantOnSharedBinding()
+    {
+        Fixture fixture(2);
+        TransportDecoder decoder;
+        cssdk::Edict* target = &fixture.edicts[3];
+        g_Visible.fill(false);
+        Require(fixture.materials.Bind(target, "preset", "shared"), "shared binding outside PAS");
+        Require(fixture.materials.SetThroughWalls(target, true, 1), "grant outside-PVS delivery using just a shared binding");
+        Require(fixture.materials.SetParam(target, "", "uOccludedAmount", 0.6f, 1), "personal fill");
+        fixture.Frame();
+        decoder.Read();
+        Require(OnlyMaterial(decoder, 1).params.at(3) == Bits(0.6f) && !decoder.clients.count(2), "only selected player receives fill");
+        Require(fixture.Packs(3, 1) && !fixture.Packs(3, 2), "shared material alone grants no extra visibility");
+
+        g_Visible[2] = true;
+        fixture.Frame();
+        decoder.Read();
+        Require(OnlyMaterial(decoder, 2).params.empty(), "ordinary visibility does not reveal the private fill");
+        Require(fixture.materials.Unbind(target, "preset", "shared"), "remove last inherited binding");
+        fixture.Frame();
+        decoder.Read();
+        Require(!fixture.Packs(3, 1) && decoder.clients.at(1).entities.empty(), "final unbind revokes a personal grant");
+        Require(fixture.materials.Bind(target, "preset", "shared"), "rebind without a grant");
+        Require(!fixture.Packs(3, 1), "rebind does not revive an expired grant");
+
+        fixture.events.on_client_disconnected()(1);
+        decoder.clients.erase(1);
+        fixture.events.on_client_connecting()(ClientConnectingEvent{1, "new", "local"});
+        g_Visible[1] = true;
+        fixture.events.on_client_first_frame()(1);
+        decoder.Read();
+        Require(OnlyMaterial(decoder, 1).params.empty(), "replacement receives only shared settings");
+        Require(!decoder.clients.at(1).strings.count(3), "personal parameter name stays in the old session");
+    }
+
+    void PersonalLifetime()
+    {
+        Fixture fixture(2);
+        TransportDecoder decoder;
+        cssdk::Edict* entity = &fixture.edicts[3];
+        Require(fixture.materials.Bind(entity, "preset", "one", 1), "first recipient");
+        Require(fixture.materials.Bind(entity, "preset", "two", 2), "second recipient");
+        Require(fixture.materials.SetThroughWalls(entity, true, 1), "personal grant");
+        decoder.Read();
+        Require(fixture.Packs(3, 1) && !fixture.Packs(3, 2), "independent visibility for the same source");
+        g_Visible[2] = false;
+        fixture.Frame();
+        decoder.Read();
+        Require(decoder.clients.at(2).entities.empty(), "ordinary visibility exit removes private state");
+        Require(fixture.materials.SetParam(entity, "", "uWear", 1.0f, 2), "edit while out of range");
+        Require(g_Messages.empty(), "out-of-range update is private and deferred");
+        g_Visible[2] = true;
+        fixture.Frame();
+        decoder.Read();
+        Require(OnlyMaterial(decoder, 2).params.at(4) == Bits(1.0f), "reentry restores the private snapshot");
+
+        fixture.events.on_client_disconnected()(1);
+        decoder.clients.erase(1);
+        Require(!fixture.materials.Bind(entity, "preset", "disconnected", 1), "disconnected recipient rejected");
+        Require(!fixture.Packs(3, 1), "disconnect immediately revokes grant");
+        fixture.events.on_client_connecting()(ClientConnectingEvent{1, "replacement", "local"});
+        fixture.events.on_client_first_frame()(1);
+        fixture.Frame();
+        decoder.Read();
+        Require(!decoder.clients.count(1) && !fixture.Packs(3, 1), "new occupant inherits no personal state");
+        Require(OnlyMaterial(decoder, 2).bindings == IdPairs{{1, 3}}, "other recipient keeps their material");
+
+        ++entity->serial_number;
+        Require(fixture.materials.Bind(entity, "new", "replacement", 1), "entity slot reused");
+        fixture.Frame();
+        decoder.Read();
+        Require(decoder.clients.at(2).entities.empty(), "reused entity loses every prior private assignment");
+        Require(OnlyMaterial(decoder, 1).params.empty(), "reused entity starts without parameters");
+    }
+
+    void PersonalDisable()
+    {
+        Fixture fixture(2);
+        TransportDecoder decoder;
+        cssdk::Edict* target = &fixture.edicts[3];
+        Require(fixture.materials.Bind(target, "preset", "shared"), "shared binding");
+        Require(fixture.materials.SetParam(target, "", "uOccludedAmount", 0.75f), "shared fill");
+        Require(fixture.materials.SetThroughWalls(target, true), "shared grant");
+        Require(fixture.materials.SetThroughWalls(target, false, 1), "personal disable on a shared binding");
+        Require(fixture.materials.SetParam(target, "", "uOccludedAmount", 0.0f, 1), "personal zero overrides shared fill");
+        fixture.Frame();
+        decoder.Read();
+        Require(OnlyMaterial(decoder, 1).bindings == OnlyMaterial(decoder, 2).bindings, "both clients keep the shared material");
+        Require(OnlyMaterial(decoder, 1).params.at(3) == Bits(0.0f), "player one sees no fill in ordinary visibility");
+        Require(OnlyMaterial(decoder, 2).params.at(3) == Bits(0.75f), "player two keeps the shared fill");
+        Require(!fixture.Packs(3, 1) && fixture.Packs(3, 2), "only player two gets the outside-PVS grant");
+
+        g_Visible.fill(false);
+        fixture.Frame();
+        decoder.Read();
+        Require(decoder.clients.at(1).entities.empty() && !decoder.clients.at(2).entities.empty(), "personal disable restores PAS");
+        Require(fixture.materials.Clear(target, 1), "clear personal settings");
+        fixture.Frame();
+        decoder.Read();
+        Require(fixture.Packs(3, 1) && OnlyMaterial(decoder, 1).params.at(3) == Bits(0.75f), "shared grant and fill restored");
+    }
+
+    void PersonalNatives()
+    {
+        Fixture fixture(2);
+        TransportDecoder decoder;
+        std::array<cell, 64> memory{};
+        AmxHeader header{};
+        header.dat = sizeof(header);
+        std::memcpy(memory.data(), &header, sizeof(header));
+        Amx amx{};
+        amx.base = reinterpret_cast<unsigned char*>(memory.data());
+        const cell strings[]{'p', 0, 'm', 0, 'u', 'W', 'e', 'a', 'r', 0};
+        std::memcpy(amx.base + header.dat, strings, sizeof(strings));
+
+        cell bind[]{4 * sizeof(cell), 3, 0, 2 * sizeof(cell), 1};
+        Require(ncl_mat_bind(&amx, bind), "personal binding accepted");
+        decoder.Read();
+        Require(!decoder.clients.count(2), "another client receives no private entity or string registration");
+        Require(decoder.clients.at(1).entities.at(1).bindings == IdPairs{{1, 2}}, "recipient gets private binding");
+
+        cell param[]{5 * sizeof(cell), 3, 2 * sizeof(cell), 4 * sizeof(cell), amx::FloatToCell(0.5f), 1};
+        cell all[]{4 * sizeof(cell), 3, 4 * sizeof(cell), amx::FloatToCell(0.25f), 1};
+        cell walls[]{3 * sizeof(cell), 3, 1, 1};
+        Require(ncl_mat_param(&amx, param) && ncl_mat_param_all(&amx, all), "personal parameters accepted");
+        Require(ncl_mat_through_walls(&amx, walls), "personal visibility accepted");
+        fixture.Frame();
+        decoder.Read();
+        const RecipientState& player = decoder.clients.at(1);
+        Require(player.strings.at(3) == "m/uWear" && player.strings.at(4) == "uWear", "scoped and unscoped names received");
+        Require(
+            player.entities.at(1).params == std::map<uint16_t, uint32_t>{{3, Bits(0.5f)}, {4, Bits(0.25f)}},
+            "personal Float cells retain their bits"
+        );
+        Require(!decoder.clients.count(2), "private parameters and packing leave other clients unchanged");
+
+        Require(ncl_mat_unbind(&amx, bind), "personal binding removed");
+        Require(!ncl_mat_unbind(&amx, bind), "missing personal binding rejected");
+        Require(!ncl_mat_through_walls(&amx, walls), "final unbind revokes visibility");
+        cell clear[]{2 * sizeof(cell), 3, 1};
+        Require(ncl_mat_clear(&amx, clear), "personal clear accepted");
+        decoder.Read();
+        Require(player.entities.empty() && !decoder.clients.count(2), "only the recipient receives a destroy");
+
+        for (int invalid : {INT_MIN, -3, -2, -1, 3, INT_MAX})
+        {
+            bind[4] = invalid;
+            Require(!ncl_mat_bind(&amx, bind), "invalid recipient never becomes a broadcast");
+        }
+        Require(g_Messages.empty(), "invalid recipients do not publish state");
+
+        cell incomplete_bind[]{3 * sizeof(cell), 3, 0, 2 * sizeof(cell)};
+        Require(!ncl_mat_bind(&amx, incomplete_bind), "a missing recipient cell cannot turn into a broadcast");
+        Require(g_Messages.empty(), "invalid argument count leaves both clients unchanged");
+
+        bind[4] = 0;
+        Require(ncl_mat_bind(&amx, bind), "zero selects a shared binding");
+        decoder.Read();
+        Require(player.entities.size() == 1 && decoder.clients.at(2).entities.size() == 1, "shared binding reaches both players");
+
+        bind[4] = -1;
+        param[5] = -1;
+        all[4] = -1;
+        walls[3] = -1;
+        clear[2] = -1;
+        Require(!ncl_mat_bind(&amx, bind), "negative recipient cannot replace a shared binding");
+        Require(!ncl_mat_param(&amx, param), "negative recipient rejected for a scoped parameter");
+        Require(!ncl_mat_param_all(&amx, all), "negative recipient rejected for a global parameter");
+        Require(!ncl_mat_through_walls(&amx, walls), "negative recipient cannot enable outside-PVS delivery");
+        Require(!ncl_mat_unbind(&amx, bind), "negative recipient cannot unbind a shared material");
+        Require(!ncl_mat_clear(&amx, clear), "negative recipient cannot clear existing assignments");
+        fixture.Frame();
+        Require(g_Messages.empty(), "invalid recipients leave both players' bindings and parameters unchanged");
+        Require(!fixture.Packs(3, 1) && !fixture.Packs(3, 2), "invalid recipients do not grant visibility");
+
+        cell incomplete_clear[]{sizeof(cell), 3};
+        Require(!ncl_mat_clear(&amx, incomplete_clear), "a missing recipient cannot clear every assignment");
+        Require(g_Messages.empty(), "invalid clear preserves the shared assignment");
+        clear[2] = 0;
+        Require(ncl_mat_clear(&amx, clear), "shared clear accepted");
+        decoder.Read();
+        Require(player.entities.empty() && decoder.clients.at(2).entities.empty(), "shared clear reaches both players");
+    }
+
     void NativeFloatCells()
     {
         Fixture fixture;
@@ -888,7 +1192,7 @@ namespace
         TransportDecoder decoder;
         for (float value : {0.5f, 0.1234567f, -0.1257f, 0.0f, 1.0f})
         {
-            cell params[]{3 * sizeof(cell), 2, 0, amx::FloatToCell(value)};
+            cell params[]{4 * sizeof(cell), 2, 0, amx::FloatToCell(value), 0};
             Require(ncl_mat_param_all(&amx, params) == TRUE, "native accepts a Float-tagged material value");
             decoder.Read();
             Require(
@@ -896,7 +1200,7 @@ namespace
                 "native Float cells reach the production serializer without numeric conversion or quantization"
             );
         }
-        cell integer_params[]{3 * sizeof(cell), 2, 0, 32};
+        cell integer_params[]{4 * sizeof(cell), 2, 0, 32, 0};
         Require(ncl_mat_param_all(&amx, integer_params) == TRUE, "raw integer cell is a finite denormal to the native");
         decoder.Read();
         Require(
@@ -981,6 +1285,12 @@ int main(int argc, char** argv)
         {"recipient-routing", RecipientRouting},
         {"materials-only-client", MaterialsOnlyClient},
         {"recipient-compatibility", RecipientCompatibility},
+        {"personal-effects", PersonalEffects},
+        {"personal-visibility", PersonalVisibility},
+        {"personal-shared-grant", PersonalGrantOnSharedBinding},
+        {"personal-lifetime", PersonalLifetime},
+        {"personal-disable", PersonalDisable},
+        {"personal-natives", PersonalNatives},
         {"native-float-cells", NativeFloatCells},
         {"invalid-index", InvalidIndex},
         {"registration-boundary", RegistrationBoundary},

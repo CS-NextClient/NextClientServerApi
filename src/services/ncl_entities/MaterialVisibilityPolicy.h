@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <unordered_map>
 #include <vector>
 
@@ -102,7 +103,7 @@ public:
         return packing_.empty() ? MaterialEntityIdentity{} : packing_.back().host;
     }
 
-    bool Check(MaterialEntityIdentity entity, MaterialEntityIdentity host) const
+    bool Check(MaterialEntityIdentity entity, MaterialEntityIdentity host, const std::function<bool(int)>& allows_source = {}) const
     {
         if (packing_.empty())
         {
@@ -117,7 +118,7 @@ public:
 
         for (const auto& item : selections_)
         {
-            if (item.second.destination == entity)
+            if (item.second.destination == entity && (!allows_source || allows_source(item.first)))
             {
                 return true;
             }

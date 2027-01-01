@@ -571,6 +571,12 @@ native ncl_override_weapon_sound_clear(weapon_id);
 /**
  * Puts a material on an entity.
  *
+ * Compile material plugins with the include shipped with the server module.
+ * All material natives accept 0 for shared settings or the positive index of a connected
+ * player for personal settings. Other values return 0 without changing any settings.
+ * Personal bindings follow shared bindings. Personal parameters override matching shared keys.
+ * Personal settings expire on disconnect. Players joining later receive the current shared settings.
+ *
  * A material lives in a preset file and has a name there; those two name it. The preset is
  * not announced or registered anywhere - deliver the file with ncl_upload_file and pass
  * here the path as the client sees it, and the client reads it the first time it is needed.
@@ -583,38 +589,47 @@ native ncl_override_weapon_sound_clear(weapon_id);
  * @param entity        Entity index
  * @param preset        Path to the preset file as the client sees it (1 to 189 bytes)
  * @param material      Name of the material inside that preset (1 to 189 bytes)
+ * @param recipient     0 for shared bindings, id for one connected player
  *
  * @return              1 on success, 0 if the arguments are invalid
  */
-native ncl_mat_bind(entity, const preset[], const material[]);
+native ncl_mat_bind(entity, const preset[], const material[], recipient = 0);
 
 /**
- * Takes one material off an entity, naming it the same way it was put on.
+ * Removes a binding from the specified scope. A shared binding remains after removing a personal one.
  *
  * @param entity        Entity index
  * @param preset        Path to the preset file as the client sees it (1 to 189 bytes)
  * @param material      Name of the material inside that preset (1 to 189 bytes)
+ * @param recipient     0 for shared bindings, id for one connected player
  *
  * @return              1 on success, 0 if the arguments are invalid or the entity was not wearing it
  */
-native ncl_mat_unbind(entity, const preset[], const material[]);
+native ncl_mat_unbind(entity, const preset[], const material[], recipient = 0);
 
 /**
- * Takes everything off an entity and stops synchronizing it.
+ * A player index clears that player's personal settings and restores the current shared settings.
+ * Recipient 0 clears all shared and personal settings for the entity.
  *
  * @param entity        Entity index
+ * @param recipient     0 for everyone, id for one connected player
  *
- * @return              1 on success, 0 if the entity is invalid
+ * @return              1 on success, 0 if the entity or recipient is invalid
  */
-native ncl_mat_clear(entity);
+native ncl_mat_clear(entity, recipient = 0);
 
 /**
  * Enables transmission outside PVS for an entity with a bound material.
- * Applies only to ready NextClient recipients; normal game visibility rules still apply.
- * Clearing the materials, final unbind, entity reuse or owner reuse revokes the flag.
- * @return 1 on success, 0 if the entity has no active material binding.
+ * Only ready clients supporting materials can receive the entity outside the PVS.
+ * This controls entity transmission. Set the effect parameters for the same recipient separately.
+ *
+ * @param entity        Entity index
+ * @param enabled       Allow transmission outside the PVS
+ * @param recipient     0 for the shared setting, id for one connected player
+ *
+ * @return              1 on success, 0 for invalid arguments or enabling without an active binding
  */
-native ncl_mat_through_walls(entity, bool:enabled = true);
+native ncl_mat_through_walls(entity, bool:enabled = true, recipient = 0);
 
 /**
  * Sets one instance parameter of the material dressing one texture of an entity.
@@ -628,10 +643,11 @@ native ncl_mat_through_walls(entity, bool:enabled = true);
  * @param texture       Texture the material dresses, as the model names it (e.g. "glock_slide.bmp")
  * @param name          Parameter name as the program declares it (e.g. "uWear")
  * @param value         Finite float in the parameter's declared units
+ * @param recipient     0 for shared parameters, id for one connected player
  *
  * @return              1 on success, 0 if the arguments are invalid
  */
-native ncl_mat_param(entity, const texture[], const name[], Float:value);
+native ncl_mat_param(entity, const texture[], const name[], Float:value, recipient = 0);
 
 /**
  * The same, for every material the entity wears that declares the parameter.
@@ -639,10 +655,11 @@ native ncl_mat_param(entity, const texture[], const name[], Float:value);
  * @param entity        Entity index
  * @param name          Parameter name as the program declares it (1 to 189 bytes)
  * @param value         Finite float in the parameter's declared units
+ * @param recipient     0 for shared parameters, id for one connected player
  *
  * @return              1 on success, 0 if the arguments are invalid
  */
-native ncl_mat_param_all(entity, const name[], Float:value);
+native ncl_mat_param_all(entity, const name[], Float:value, recipient = 0);
 
 #define NCL_RADAR_ALL 0
 #define NCL_RADAR_MAX_SPRITES 64
