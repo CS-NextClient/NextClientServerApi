@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstring>
+#include <memory>
 
 #include <core/rehlds_api.h>
 #include <core/strings/compare.h>
@@ -30,7 +31,7 @@ namespace
             size = buffer.cur_size;
         }
     };
-}
+} // namespace
 
 namespace msg_ex
 {
@@ -41,19 +42,20 @@ namespace msg_ex
             return;
         }
 
-        const auto conflicts = [&](const char* existing_name, int existing_id, int existing_size) {
+        auto conflicts = [&](const char* existing_name, int existing_id, int existing_size) {
             return existing_name && core::str::ICompare(existing_name, name) == 0 &&
                    (existing_id != registration.id || existing_size != size || std::strcmp(existing_name, name) != 0);
         };
 
-        const PendingRegistrations pending;
+        PendingRegistrations pending;
         bool name_conflict = false;
         for (int offset = 0; !name_conflict && offset < pending.size; offset += kRegistrationBytes)
         {
-            const auto* entry = pending.bytes.data() + offset;
-            const int pending_size = entry[2] == kVariableSizeByte ? -1 : entry[2];
+            const uint8_t* entry = pending.bytes.data() + offset;
+            int pending_size = entry[2] == kVariableSizeByte ? -1 : entry[2];
             name_conflict = conflicts(reinterpret_cast<const char*>(entry + 3), entry[1], pending_size);
         }
+
         for (int id = static_cast<int>(cssdk::SvcMessage::StartOfUserMessages); !name_conflict && id < kUserMessageIdLimit; ++id)
         {
             int existing_size = 0;
@@ -64,7 +66,7 @@ namespace msg_ex
         if (!name_conflict)
         {
             int existing_size = 0;
-            const int existing_id = utils::GetUserMsgId(name, &existing_size);
+            int existing_id = utils::GetUserMsgId(name, &existing_size);
             if (existing_id)
             {
                 if (existing_id == registration.id && existing_size == size)
@@ -76,7 +78,18 @@ namespace msg_ex
             {
                 cssdk::EngineFunctions* engine = nullptr;
                 utils::GetHookTables(&engine, nullptr, nullptr);
-                const int id = engine->reg_user_message(name, size);
+
+                // Metamod-P retains the pointer in its process-wide registry even after this module unloads.
+                size_t length = std::strlen(name) + 1;
+                auto registered_name = std::make_unique<char[]>(length);
+                std::memcpy(registered_name.get(), name, length);
+
+                int id = engine->reg_user_message(registered_name.get(), size);
+                if (utils::GetUserMsgName(id, &existing_size) == registered_name.get())
+                {
+                    registered_name.release();
+                }
+
                 if (!id)
                 {
                     registration.id = 0;
@@ -85,7 +98,7 @@ namespace msg_ex
                 }
 
                 // ReHLDS queues a registration only for a new ID. An older direct registration can be absent from Metamod.
-                const bool valid_id = id == registration.id || PendingRegistrations{}.size == pending.size + kRegistrationBytes;
+                bool valid_id = id == registration.id || PendingRegistrations{}.size == pending.size + kRegistrationBytes;
                 if (valid_id && utils::GetUserMsgId(name, &existing_size) == id && existing_size == size)
                 {
                     registration.id = id;

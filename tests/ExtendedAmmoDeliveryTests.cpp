@@ -3,6 +3,7 @@
 #include <cstring>
 #include <initializer_list>
 #include <iostream>
+#include <memory>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -104,6 +105,7 @@ namespace
         std::string name;
         int id;
         int size;
+        const char* borrowed_name{};
     };
 
     struct GamePlayer
@@ -186,7 +188,7 @@ namespace
                     {
                         *size = entry.size;
                     }
-                    return entry.name.c_str();
+                    return entry.borrowed_name ? entry.borrowed_name : entry.name.c_str();
                 }
             }
             return nullptr;
@@ -202,7 +204,7 @@ namespace
             }
             for (const Registration& entry : g_RegistryMessages)
             {
-                if (entry.name == name)
+                if (entry.borrowed_name ? std::strcmp(entry.borrowed_name, name) == 0 : entry.name == name)
                 {
                     if (size)
                     {
@@ -218,6 +220,13 @@ namespace
                 *funcs = &g_HookedEngine;
             };
         g_HookedEngine.reg_user_message = [](const char* name, int size) {
+            if (std::strcmp(name, "ncl_keep_name") == 0)
+            {
+                Require(g_RegistryMessages.empty(), "Metamod retains one name across map changes");
+                g_RegistryMessages.push_back({{}, 94, size, name});
+                g_PendingMessages.push_back({name, 94, size});
+                return 94;
+            }
             if (std::strcmp(name, "ncl_armor_v1") == 0)
             {
                 Require(size == 5, "fixed-size armor message registration");
@@ -300,6 +309,28 @@ namespace
             std::memcpy(channel.data + channel.cur_size, message.bytes.data(), 20);
             channel.cur_size += 20;
         };
+    }
+
+    void TestBorrowedMessageName()
+    {
+        msg_ex::UserMessageRegistration registration;
+        char module_name[] = "ncl_keep_name";
+        msg_ex::RegisterUserMessage(module_name, -1, registration);
+        Require(registration.id == 94 && g_PendingMessages.size() == 1, "publish one borrowed message name");
+
+        const char* borrowed = metamod::utils::GetUserMsgName(registration.id);
+        Require(borrowed && borrowed != module_name, "Metamod must not retain an address in the module");
+
+        // The fake registry can release this allocation once its last entry is removed.
+        std::unique_ptr<const char[]> retained_name(borrowed);
+        module_name[0] = 'X';
+        Require(metamod::utils::GetUserMsgId("ncl_keep_name") == 94, "the name survives removal of the module's string");
+
+        g_PendingMessages.clear();
+        msg_ex::RegisterUserMessage("ncl_keep_name", -1, registration);
+        Require(registration.id == 94 && g_PendingMessages.empty(), "the next map reuses the same registration");
+        Require(metamod::utils::GetUserMsgName(94) == borrowed, "the registry keeps the original allocation");
+        g_RegistryMessages.clear();
     }
 
     void TestVariableMessageRegistration()
@@ -425,6 +456,7 @@ int main()
     cssdk::ReHldsFuncs engine = {};
     SetupMessages(registry, engine);
     core::rehlds_api::detail::rehlds_funcs = &engine;
+    TestBorrowedMessageName();
     TestVariableMessageRegistration();
     TestConflictingMessagesAreNotSent();
     for (ClientId client = 1; client < static_cast<int>(g_Channels.size()); ++client)
