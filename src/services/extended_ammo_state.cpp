@@ -40,9 +40,7 @@ namespace extended_ammo
             return {};
         }
 
-        const auto ammo_type = [](int type) -> uint8_t {
-            return type > 0 && type < 32 ? static_cast<uint8_t>(type) : 0;
-        };
+        auto ammo_type = [](int type) -> uint8_t { return type > 0 && type < 32 ? static_cast<uint8_t>(type) : 0; };
         Packet packet = {static_cast<uint8_t>(player), static_cast<uint8_t>(weapon), ammo_type(primary), ammo_type(secondary)};
         WriteUint32(packet, 4, static_cast<uint32_t>(std::clamp(clip, -1, kMaxCount)));
         WriteUint32(packet, 8, packet[2] ? std::clamp(reserves[packet[2]], 0, kMaxCount) : 0);

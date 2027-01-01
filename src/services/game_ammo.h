@@ -3,7 +3,7 @@
 #include <cssdk/engine/edict.h>
 #include <cssdk/public/rehlds/common_rehlds.h>
 
-#include "services/extended_ammo_state.h"
+#include "extended_ammo_state.h"
 #include "module_types.h"
 
 namespace extended_ammo

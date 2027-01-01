@@ -27,4 +27,4 @@ namespace hud_messages
     {
         return cssdk::EntityPrivateData<cssdk::PlayerBase>(player)->kevlar == cssdk::ArmorType::VestHelm;
     }
-}
+} // namespace hud_messages

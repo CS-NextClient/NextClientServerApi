@@ -26,7 +26,9 @@ void DeathMsgWpnIcon::SetIconForNextMessage(
 )
 {
     if (message_deathmsg_wpn_icon_.id <= 0)
+    {
         return;
+    }
 
     if (recipient_id != 0)
     {

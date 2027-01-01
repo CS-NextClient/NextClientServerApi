@@ -66,7 +66,7 @@ namespace
 
     cell WriteString(AMX* amx, cell address, int length, const std::string& value)
     {
-        const size_t count = std::min(value.size(), static_cast<size_t>(length));
+        size_t count = std::min(value.size(), static_cast<size_t>(length));
         amx_SetString(Address(amx, address), value.c_str(), 0, 0, count + 1);
         return static_cast<cell>(count);
     }
@@ -121,7 +121,7 @@ namespace
         if (name == "HasBinding")
         {
             const auto& bindings = g_Bindings[p[1]];
-            const Binding binding{String(amx, p[2]), String(amx, p[3])};
+            Binding binding{String(amx, p[2]), String(amx, p[3])};
             return std::find(bindings.begin(), bindings.end(), binding) != bindings.end();
         }
         if (name == "BindingCount")
@@ -131,8 +131,8 @@ namespace
         if (name == "BindingIsAt")
         {
             const auto& bindings = g_Bindings[p[1]];
-            const Binding binding{String(amx, p[3]), String(amx, p[4])};
-            const size_t index = static_cast<size_t>(p[2]);
+            Binding binding{String(amx, p[3]), String(amx, p[4])};
+            size_t index = static_cast<size_t>(p[2]);
 
             return index < bindings.size() && bindings[index] == binding;
         }
@@ -151,7 +151,7 @@ namespace
         if (name == "ncl_mat_bind")
         {
             ++g_BindCalls;
-            const Binding binding{String(amx, p[2]), String(amx, p[3])};
+            Binding binding{String(amx, p[2]), String(amx, p[3])};
             if (binding.second == g_FailMaterial)
             {
                 return 0;
@@ -167,7 +167,7 @@ namespace
         }
         if (name == "ncl_mat_unbind")
         {
-            const Binding binding{String(amx, p[2]), String(amx, p[3])};
+            Binding binding{String(amx, p[2]), String(amx, p[3])};
             return std::erase(g_Bindings[p[1]], binding) != 0;
         }
         if (name == "get_maxplayers")
@@ -222,7 +222,7 @@ namespace
         }
         if (name == "get_weaponid")
         {
-            const std::string classname = String(amx, p[1]);
+            std::string classname = String(amx, p[1]);
             return classname == "weapon_ak47" ? 28 : (classname == "weapon_shield" ? 99 : 0);
         }
         if (name == "RegisterHookChain" || name == "EnableHookChain" || name == "DisableHookChain" || name == "register_forward" ||
@@ -284,26 +284,26 @@ namespace
         }
         if (name == "ArrayGetArray")
         {
-            const int count = p[4] < 0 ? array.width : p[4];
+            int count = p[4] < 0 ? array.width : p[4];
             std::copy_n(array.rows.at(p[2]).data(), count, Address(amx, p[3]));
             return count;
         }
         if (name == "ArraySetArray" || name == "ArrayPushArray")
         {
-            const bool push = name == "ArrayPushArray";
-            const int index = push ? static_cast<int>(array.rows.size()) : p[2];
+            bool push = name == "ArrayPushArray";
+            int index = push ? static_cast<int>(array.rows.size()) : p[2];
             if (push)
             {
                 array.rows.emplace_back(array.width);
             }
-            const int count = p[push ? 3 : 4] < 0 ? array.width : p[push ? 3 : 4];
+            int count = p[push ? 3 : 4] < 0 ? array.width : p[push ? 3 : 4];
             std::copy_n(Address(amx, p[push ? 2 : 3]), count, array.rows.at(index).data());
             return index;
         }
         if (name == "ArrayPushString")
         {
             array.rows.emplace_back(array.width);
-            const std::string value = String(amx, p[2]);
+            std::string value = String(amx, p[2]);
             amx_SetString(array.rows.back().data(), value.c_str(), 0, 0, array.width);
             return static_cast<cell>(array.rows.size() - 1);
         }

@@ -102,7 +102,9 @@ void HudSprite::SendHudSpriteFullScreen(
 void HudSprite::ClearHudSprite(int client, int channel)
 {
     if (message_hud_sprite_.id <= 0)
+    {
         return;
+    }
 
     MessageBegin(cssdk::MessageType::One, message_hud_sprite_.id, nullptr, type_conversion::EdictByIndex(client));
     WriteByte(channel);

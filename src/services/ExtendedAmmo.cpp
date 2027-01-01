@@ -8,7 +8,7 @@
 
 #include "game_ammo.h"
 #include "hud_messages.h"
-#include "services/INextClientAPI.h"
+#include "INextClientAPI.h"
 
 namespace
 {
@@ -79,7 +79,7 @@ void ExtendedAmmo::ResetClient(ClientId client)
 {
     if (auto* recipient = FindRecipient(client))
     {
-        *recipient = {};
+        *recipient = extended_ammo::Recipient{};
     }
 }
 
@@ -97,7 +97,7 @@ void ExtendedAmmo::ClientEntered(ClientId client)
     }
 }
 
-extended_ammo::Packet ExtendedAmmo::Sample(ClientId client, cssdk::Edict* recipient) const
+extended_ammo::Packet ExtendedAmmo::Sample(ClientId client, const cssdk::Edict* recipient) const
 {
     const cssdk::Edict* target =
         recipient->vars.i_user1 == static_cast<int>(cssdk::ObserverMode::InEye) ? extended_ammo::GetObserverTarget(recipient) : nullptr;
@@ -113,7 +113,7 @@ extended_ammo::Packet ExtendedAmmo::Sample(ClientId client, cssdk::Edict* recipi
         return {};
     }
 
-    cssdk::Edict* edict = core::type_conversion::EdictByIndex(source);
+    const cssdk::Edict* edict = core::type_conversion::EdictByIndex(source);
     if (!cssdk::IsValidEntity(edict) || !cssdk::IsPlayerAlive(edict) ||
         edict->vars.i_user1 != static_cast<int>(cssdk::ObserverMode::None) || (edict->vars.flags & cssdk::FL_DORMANT))
     {
@@ -135,7 +135,7 @@ extended_ammo::Packet ExtendedAmmo::Sample(ClientId client, cssdk::Edict* recipi
     return packet;
 }
 
-bool ExtendedAmmo::SendSnapshot(cssdk::SizeBuf& channel, cssdk::Edict* recipient, const extended_ammo::Packet& packet) const
+bool ExtendedAmmo::SendSnapshot(const cssdk::SizeBuf& channel, cssdk::Edict* recipient, const extended_ammo::Packet& packet) const
 {
     if (!channel.data || (channel.flags & cssdk::SIZEBUF_OVERFLOWED) || channel.max_size - channel.cur_size < kMessageBytes)
     {
@@ -188,7 +188,7 @@ void ExtendedAmmo::Update()
             continue;
         }
 
-        cssdk::SizeBuf* channel = hud_messages::GetChannel(client);
+        const cssdk::SizeBuf* channel = hud_messages::GetChannel(client);
         if (!channel)
         {
             continue;
