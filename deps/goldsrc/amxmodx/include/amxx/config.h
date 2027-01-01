@@ -44,7 +44,7 @@ namespace amxx
     */
 #ifndef USE_METAMOD
     constexpr auto MODULE_NAME = "Next Client API";
-    constexpr auto MODULE_VERSION = "1.6.0";
+    constexpr auto MODULE_VERSION = "1.7.0";
     constexpr auto MODULE_AUTHOR = "Next21 Team";
     constexpr auto MODULE_LOG_TAG = "nclapi";
     constexpr auto MODULE_URL = "https://github.com/CS-NextClient/NextClientServerApi";

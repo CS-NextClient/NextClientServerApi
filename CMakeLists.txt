@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(nextclientapi_amxx VERSION 1.6.0)
+project(nextclientapi_amxx VERSION 1.7.0)
 
 include(cmake/Dependencies.cmake)
 

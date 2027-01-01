@@ -37,7 +37,7 @@ namespace metamod
     * -------------------------------------------------------------------------------------------
     */
     constexpr auto PLUGIN_NAME = "Next Client API";
-    constexpr auto PLUGIN_VERSION = "1.6.0";
+    constexpr auto PLUGIN_VERSION = "1.7.0";
     constexpr auto PLUGIN_AUTHOR = "Next21 Team";
     constexpr auto PLUGIN_LOG_TAG = "nclapi";
     constexpr auto PLUGIN_URL = "https://github.com/CS-NextClient/NextClientServerApi";

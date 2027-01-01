@@ -47,7 +47,7 @@ new const HUD_SPRITE_BLACK_HOLE[] = "sprites/test_nextclient/hud_sprites/ef_blac
 
 public plugin_init() {
     register_srvcmd("nc_radar", "cmd_nc_radar");
-    register_plugin("Test NCL API", "1.6.0", "Nordic Warrior & Next21 Team");
+    register_plugin("Test NCL API", "1.7.0", "Nordic Warrior & Next21 Team");
 
     // Cmds for testing natives
     // look at next_client_api.inc
