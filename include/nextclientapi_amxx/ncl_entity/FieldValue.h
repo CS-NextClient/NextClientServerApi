@@ -20,8 +20,8 @@ namespace ncl_entity
             std::vector<std::pair<uint16_t, uint16_t>>,
             ArrayStringIdPairsDelta,
             std::vector<std::pair<uint16_t, float>>,
-            ArrayStringIdFloatPairsDelta
-        > value;
+            ArrayStringIdFloatPairsDelta>
+            value;
 
         FieldValue() = default;
         FieldValue(uint8_t v) : value(v) {}
@@ -31,8 +31,12 @@ namespace ncl_entity
         FieldValue(std::vector<std::pair<uint16_t, uint16_t>> v) : value(std::move(v)) {}
         FieldValue(ArrayStringIdPairsDelta v) : value(std::move(v)) {}
 
-        FieldValue(std::vector<std::pair<uint16_t, float>> v) : value(std::move(v)) {}
-        FieldValue(ArrayStringIdFloatPairsDelta v) : value(std::move(v)) {}
+        FieldValue(std::vector<std::pair<uint16_t, float>> v) :
+            value(std::move(v))
+        {}
+        FieldValue(ArrayStringIdFloatPairsDelta v) :
+            value(std::move(v))
+        {}
 
         bool operator==(const FieldValue& other) const
         {

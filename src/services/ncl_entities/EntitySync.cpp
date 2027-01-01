@@ -115,8 +115,8 @@ uint16_t EntitySync::Create(
     SyncedEntity* shared = nullptr;
     for (auto it = entities_.begin(); it != entities_.end();)
     {
-        const auto current = it++;
-        const uint16_t existing_id = current->first;
+        auto current = it++;
+        uint16_t existing_id = current->first;
         SyncedEntity& existing_entity = current->second;
 
         if (existing_entity.bound_edict != bound_edict)
@@ -212,7 +212,7 @@ uint16_t EntitySync::Create(
 
     // Only push to clients that are already past their first frame; the rest
     // receive this entity from ClientFirstFrameHandler (avoids duplicate create).
-    const auto [first, last] = RecipientRange(entity);
+    auto [first, last] = RecipientRange(entity);
     for (int i = first; i <= last; ++i)
     {
         if (!clients_ready_for_sync_.count(i))
@@ -349,18 +349,12 @@ bool EntitySync::Exists(uint16_t entity_id) const
     return entity_id != 0 && entities_.count(entity_id) > 0;
 }
 
-bool EntitySync::IsBoundTo(
-    uint16_t entity_id,
-    uint8_t type_id,
-    const cssdk::Edict* bound_edict,
-    int serial_number,
-    ClientId recipient
-) const
+bool EntitySync::IsBoundTo(uint16_t entity_id, uint8_t type_id, const cssdk::Edict* bound_edict, int serial, ClientId recipient) const
 {
     auto it = entities_.find(entity_id);
 
     return it != entities_.end() && it->second.type_id == type_id && it->second.bound_edict == bound_edict &&
-           it->second.last_serialnumber == serial_number && it->second.recipient == recipient;
+           it->second.last_serialnumber == serial && it->second.recipient == recipient;
 }
 
 void EntitySync::Destroy(uint16_t entity_id)
@@ -372,7 +366,7 @@ void EntitySync::Destroy(uint16_t entity_id)
     }
 
     const SyncedEntity& removed = it->second;
-    const auto [first, last] = RecipientRange(removed);
+    auto [first, last] = RecipientRange(removed);
     for (int i = first; i <= last; ++i)
     {
         auto cv_it = client_visible_entities_.find(i);
@@ -560,7 +554,7 @@ void EntitySync::FrameHandler()
             ApplyFieldUpdate(entity, type, field.field_bit, field.getter(entity.bound_edict), field_mask);
         }
 
-        const auto [first, last] = RecipientRange(entity);
+        auto [first, last] = RecipientRange(entity);
         for (int i = first; i <= last; ++i)
         {
             if (!clients_ready_for_sync_.count(i))
@@ -702,9 +696,10 @@ bool EntitySync::SendEntityCreate(ClientId client, const SyncedEntity& entity)
     }
 
     return EntitySyncPackets::PublishCreate(
-        prepared, entity.entity_id, client_visible_entities_[client], [&](const EntitySyncPackets::Result& packets) {
-            SendPackets(packets, player, message_nsync_create_.id, message_nsync_update_.id);
-        }
+        prepared,
+        entity.entity_id,
+        client_visible_entities_[client],
+        [&](const EntitySyncPackets::Result& packets) { SendPackets(packets, player, message_nsync_create_.id, message_nsync_update_.id); }
     );
 }
 
@@ -759,7 +754,7 @@ void EntitySync::SendEntityDestroy(ClientId client, const SyncedEntity& entity)
 
 void EntitySync::BroadcastEntityUpdate(SyncedEntity& entity, uint16_t field_mask)
 {
-    const auto [first, last] = RecipientRange(entity);
+    auto [first, last] = RecipientRange(entity);
     for (int i = first; i <= last; ++i)
     {
         if (!ClientSupportsEntityType(i, entity.type_id))

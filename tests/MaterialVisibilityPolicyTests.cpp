@@ -18,10 +18,10 @@ namespace
 int main()
 {
     MaterialVisibilityPolicy policy;
-    const MaterialEntityIdentity weapon{40, 7};
-    const MaterialEntityIdentity player{1, 8};
-    const MaterialEntityIdentity box{60, 9};
-    const MaterialEntityIdentity host{2, 3};
+    MaterialEntityIdentity weapon{40, 7};
+    MaterialEntityIdentity player{1, 8};
+    MaterialEntityIdentity box{60, 9};
+    MaterialEntityIdentity host{2, 3};
     Require(!policy.Enable(weapon, player, false), "a binding is required");
     policy.BeginPack(player, host, true);
     Require(!policy.Check(player, host), "ordinary entities remain culled");

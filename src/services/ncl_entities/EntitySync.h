@@ -51,7 +51,7 @@ public:
     void Destroy(uint16_t entity_id);
     void SetAnchor(uint16_t entity_id, const ncl_entity::VisibilityReference& visibility_ref);
     bool Exists(uint16_t entity_id) const;
-    bool IsBoundTo(uint16_t entity_id, uint8_t type_id, const cssdk::Edict* bound_edict, int serial_number, ClientId recipient = 0) const;
+    bool IsBoundTo(uint16_t entity_id, uint8_t type_id, const cssdk::Edict* bound_edict, int serial, ClientId recipient = 0) const;
 
 private:
     void ServerActivatedHandler(ServerActivatedEvent event);

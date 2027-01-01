@@ -61,13 +61,18 @@ namespace
     MaterialEntitySync* g_Materials{};
     std::array<bool, 16> g_Visible{};
 
-    void Require(bool condition, const char* description)
+    enum class OwnershipAction
     {
-        if (!condition)
-        {
-            throw std::runtime_error(description);
-        }
-    }
+        Bind,
+        Param,
+        Clear,
+        Unbind,
+        EnableVisibility,
+        DisableVisibility,
+        RefreshVisibility
+    };
+
+    void Require(bool condition, const char* description);
 
     class ClientInfo : public INextClientInfo
     {
@@ -110,13 +115,6 @@ namespace
 
     using IdPairs = std::vector<std::pair<uint16_t, uint16_t>>;
 
-    uint32_t Bits(float value)
-    {
-        uint32_t result;
-        std::memcpy(&result, &value, sizeof(result));
-        return result;
-    }
-
     struct MaterialState
     {
         uint32_t entity_index{};
@@ -140,12 +138,12 @@ namespace
             {
                 Require(message.type == cssdk::MessageType::One, "every message uses reliable per-client delivery");
                 Require(message.recipient != nullptr, "every message retains its recipient");
-                const int client = core::type_conversion::IndexOfEntity(message.recipient);
+                int client = core::type_conversion::IndexOfEntity(message.recipient);
                 Require(client > 0 && client <= cssdk::g_global_vars->max_clients, "message has a valid client recipient");
                 Require(message.bytes.size() <= 192, "transport payload stays within the engine limit");
                 RecipientState& state = clients[client];
                 size_t offset = 0;
-                const auto word = [&](size_t count) {
+                auto word = [&](size_t count) {
                     Require(offset + count <= message.bytes.size(), "complete transport decode");
                     uint32_t value = 0;
                     for (size_t byte = 0; byte < count; ++byte)
@@ -154,15 +152,15 @@ namespace
                     }
                     return value;
                 };
-                const auto registered = [&](uint16_t id) {
+                auto registered = [&](uint16_t id) {
                     Require(state.strings.count(id) != 0, "string registered before reference for this recipient");
                 };
 
                 if (message.id == g_MessageIds.at("ncl_str_reg"))
                 {
-                    const uint16_t id = static_cast<uint16_t>(word(2));
+                    uint16_t id = static_cast<uint16_t>(word(2));
                     std::string text;
-                    while (const uint8_t byte = static_cast<uint8_t>(word(1)))
+                    while (uint8_t byte = static_cast<uint8_t>(word(1)))
                     {
                         text.push_back(static_cast<char>(byte));
                     }
@@ -171,14 +169,14 @@ namespace
                 else
                 {
                     Require(word(1) == static_cast<uint8_t>(ncl_entity::EntityTypeId::Material), "transport material type");
-                    const uint16_t id = static_cast<uint16_t>(word(2));
+                    uint16_t id = static_cast<uint16_t>(word(2));
                     if (message.id == g_MessageIds.at("nsync_destroy"))
                     {
                         Require(state.entities.erase(id) == 1, "destroy addresses a previously announced entity");
                     }
                     else
                     {
-                        const bool create = message.id == g_MessageIds.at("nsync_create");
+                        bool create = message.id == g_MessageIds.at("nsync_create");
                         Require(create || message.id == g_MessageIds.at("nsync_update"), "known entity message");
                         if (create)
                         {
@@ -186,7 +184,7 @@ namespace
                         }
                         Require(state.entities.count(id) != 0, "update follows create for this recipient");
                         MaterialState& entity = state.entities.at(id);
-                        const uint16_t mask = create ? 7 : static_cast<uint16_t>(word(2));
+                        uint16_t mask = create ? 7 : static_cast<uint16_t>(word(2));
                         Require((mask & ~7) == 0, "known material fields");
                         if (mask & 1)
                         {
@@ -198,7 +196,7 @@ namespace
                             {
                                 continue;
                             }
-                            const uint32_t added = word(1);
+                            uint32_t added = word(1);
                             if (added == 255)
                             {
                                 Require(!create, "collection clear is an update");
@@ -214,13 +212,13 @@ namespace
                             }
                             for (uint32_t i = 0; i < added; ++i)
                             {
-                                const uint16_t key = static_cast<uint16_t>(word(2));
-                                const uint32_t value = word(bit == 2 ? 2 : 4);
+                                uint16_t key = static_cast<uint16_t>(word(2));
+                                uint32_t value = word(bit == 2 ? 2 : 4);
                                 registered(key);
                                 if (bit == 2)
                                 {
                                     registered(static_cast<uint16_t>(value));
-                                    const std::pair<uint16_t, uint16_t> pair{key, static_cast<uint16_t>(value)};
+                                    std::pair<uint16_t, uint16_t> pair{key, static_cast<uint16_t>(value)};
                                     if (std::find(entity.bindings.begin(), entity.bindings.end(), pair) == entity.bindings.end())
                                     {
                                         entity.bindings.push_back(pair);
@@ -231,14 +229,14 @@ namespace
                                     entity.params[key] = value;
                                 }
                             }
-                            const uint32_t removed = word(1);
+                            uint32_t removed = word(1);
                             for (uint32_t i = 0; i < removed; ++i)
                             {
-                                const uint16_t key = static_cast<uint16_t>(word(2));
+                                uint16_t key = static_cast<uint16_t>(word(2));
                                 registered(key);
                                 if (bit == 2)
                                 {
-                                    const std::pair<uint16_t, uint16_t> pair{key, static_cast<uint16_t>(word(2))};
+                                    std::pair<uint16_t, uint16_t> pair{key, static_cast<uint16_t>(word(2))};
                                     registered(pair.second);
                                     entity.bindings.erase(
                                         std::remove(entity.bindings.begin(), entity.bindings.end(), pair), entity.bindings.end()
@@ -309,7 +307,7 @@ namespace
             cssdk::Edict* entity = &edicts[index];
             metamod::gamedll::detail::dll_hooks->add_to_full_pack(nullptr, index, entity, &edicts[client], 0, 0, nullptr);
             metamod::engine::detail::engine_hooks->check_visibility(entity, nullptr);
-            const bool result = meta_globals.result == metamod::Result::Supercede;
+            bool result = meta_globals.result == metamod::Result::Supercede;
             metamod::gamedll::detail::dll_post_hooks->add_to_full_pack(nullptr, index, entity, &edicts[client], 0, 0, nullptr);
             return result;
         }
@@ -320,6 +318,21 @@ namespace
             events.on_frame()();
         }
     };
+
+    void Require(bool condition, const char* description)
+    {
+        if (!condition)
+        {
+            throw std::runtime_error(description);
+        }
+    }
+
+    uint32_t Bits(float value)
+    {
+        uint32_t result;
+        std::memcpy(&result, &value, sizeof(result));
+        return result;
+    }
 
     void InvalidIndex()
     {
@@ -337,7 +350,7 @@ namespace
     void RegistrationBoundary()
     {
         Fixture fixture;
-        const uint16_t valid = fixture.strings.GetOrRegister(std::string(189, 'a'));
+        uint16_t valid = fixture.strings.GetOrRegister(std::string(189, 'a'));
         Require(valid == 1, "189-byte string accepted");
         fixture.strings.EnsureSent(1, valid);
         Require(g_Messages.back().bytes.size() == 192, "registration exactly fills user message");
@@ -402,9 +415,9 @@ namespace
         descriptor.type_id = 254;
         descriptor.fields.emplace_back(1, ncl_entity::FieldType::STRING_ID, ncl_entity::FieldTracking::MANUAL, nullptr);
         fixture.sync.RegisterType(descriptor);
-        const auto visibility = ncl_entity::VisibilityReference::Broadcast();
-        const uint16_t string_id = fixture.strings.GetOrRegister("material");
-        const uint16_t empty = fixture.sync.Create(254, &fixture.edicts[2], {{1, uint16_t{0}}}, visibility);
+        auto visibility = ncl_entity::VisibilityReference::Broadcast();
+        uint16_t string_id = fixture.strings.GetOrRegister("material");
+        uint16_t empty = fixture.sync.Create(254, &fixture.edicts[2], {{1, uint16_t{0}}}, visibility);
         Require(empty != 0 && g_Messages.size() == 1, "entity without a string can be sent without ncl_str_reg");
         g_Messages.clear();
 
@@ -412,7 +425,7 @@ namespace
         fixture.Frame();
         Require(g_Messages.empty(), "do not send an update that references an unavailable string registration");
 
-        const uint16_t entity = fixture.sync.Create(254, &fixture.edicts[3], {{1, string_id}}, visibility);
+        uint16_t entity = fixture.sync.Create(254, &fixture.edicts[3], {{1, string_id}}, visibility);
         Require(entity != 0 && g_Messages.empty(), "do not send a create that references an unavailable string registration");
         fixture.sync.Destroy(entity);
         Require(g_Messages.empty(), "unsent entity is not recorded as visible");
@@ -474,13 +487,13 @@ namespace
     {
         Fixture fixture;
         cssdk::Edict* entity = &fixture.edicts[2];
-        const uint8_t type = static_cast<uint8_t>(ncl_entity::EntityTypeId::Material);
-        const uint16_t first = fixture.sync.Create(type, entity, {}, ncl_entity::VisibilityReference::Broadcast());
+        uint8_t type = static_cast<uint8_t>(ncl_entity::EntityTypeId::Material);
+        uint16_t first = fixture.sync.Create(type, entity, {}, ncl_entity::VisibilityReference::Broadcast());
         Require(
             fixture.sync.Create(type, entity, {}, ncl_entity::VisibilityReference::Broadcast()) == first, "same identity retains sync id"
         );
         ++entity->serial_number;
-        const uint16_t second = fixture.sync.Create(type, entity, {}, ncl_entity::VisibilityReference::Broadcast());
+        uint16_t second = fixture.sync.Create(type, entity, {}, ncl_entity::VisibilityReference::Broadcast());
         Require(second != 0 && second != first, "reused edict receives fresh sync id before frame");
         Require(!fixture.sync.Exists(first), "stale sync entity destroyed immediately");
         fixture.Frame();
@@ -500,8 +513,8 @@ namespace
             fixture.Frame();
         }
         g_Messages.clear();
-        const bool accepted = bind_first ? fixture.materials.Bind(entity, "new-preset", "new-material")
-                                         : fixture.materials.SetParam(entity, "", "new-param", 2.0f);
+        bool accepted = bind_first ? fixture.materials.Bind(entity, "new-preset", "new-material")
+                                   : fixture.materials.SetParam(entity, "", "new-param", 2.0f);
         Require(accepted, "replacement operation accepted");
         Require(!fixture.materials.SetThroughWalls(entity, true) || bind_first, "parameter-only replacement inherits no binding");
         fixture.Frame();
@@ -539,17 +552,6 @@ namespace
         Require(!fixture.materials.Unbind(&fixture.edicts[2], "unknown", std::string(190, 'm')), "oversized unbind rejected");
         Require(fixture.strings.GetOrRegister("marker") == 3, "rejected unbind registers neither argument");
     }
-    enum class OwnershipAction
-    {
-        Bind,
-        Param,
-        Clear,
-        Unbind,
-        EnableVisibility,
-        DisableVisibility,
-        RefreshVisibility
-    };
-
     void RecycledId(bool new_serial, OwnershipAction action, bool other_type = false)
     {
         Fixture fixture;
@@ -570,11 +572,11 @@ namespace
         }
         Require(!fixture.sync.Exists(1), "original sync id released");
 
-        const uint8_t material_type = static_cast<uint8_t>(ncl_entity::EntityTypeId::Material);
+        uint8_t material_type = static_cast<uint8_t>(ncl_entity::EntityTypeId::Material);
         cssdk::Edict* foreign = &fixture.edicts[3];
         for (uint32_t expected = 2; expected <= 65535; ++expected)
         {
-            const uint16_t id = fixture.sync.Create(material_type, foreign, {}, ncl_entity::VisibilityReference::Broadcast());
+            uint16_t id = fixture.sync.Create(material_type, foreign, {}, ncl_entity::VisibilityReference::Broadcast());
             Require(id == expected, "production id allocator reaches its wire limit");
             fixture.sync.Destroy(id);
         }
@@ -588,7 +590,7 @@ namespace
             foreign_type = 254;
             foreign = source;
         }
-        const uint16_t foreign_id = fixture.sync.Create(foreign_type, foreign, {}, ncl_entity::VisibilityReference::Broadcast());
+        uint16_t foreign_id = fixture.sync.Create(foreign_type, foreign, {}, ncl_entity::VisibilityReference::Broadcast());
         Require(foreign_id == 1, "wire id one reused by a different sync owner");
         g_Messages.clear();
 
@@ -631,7 +633,7 @@ namespace
                 {
                     metamod::gamedll::detail::dll_hooks->add_to_full_pack(nullptr, 2, source, &fixture.edicts[1], 0, 0, nullptr);
                     metamod::engine::detail::engine_hooks->check_visibility(source, nullptr);
-                    const metamod::Result result = fixture.meta_globals.result;
+                    metamod::Result result = fixture.meta_globals.result;
                     metamod::gamedll::detail::dll_post_hooks->add_to_full_pack(nullptr, 2, source, &fixture.edicts[1], 0, 0, nullptr);
                     Require(result == metamod::Result::Ignored, "pack refresh revokes visibility without its material sync owner");
                     break;
@@ -661,7 +663,7 @@ namespace
         );
         TransportDecoder decoder;
         decoder.Read();
-        const auto check = [&](int client) {
+        auto check = [&](int client) {
             const MaterialState& state = decoder.clients.at(client).entities.at(1);
             Require(
                 state.entity_index == 3 && state.bindings == expected, "complete repeated-preset snapshot preserves every pair in order"
@@ -712,7 +714,7 @@ namespace
             fixture.events.on_client_first_frame()(client);
         }
         decoder.Read();
-        const auto check = [&](int client, uint32_t wear, bool extra) {
+        auto check = [&](int client, uint32_t wear, bool extra) {
             const MaterialState& state = decoder.clients.at(client).entities.at(1);
             Require(
                 state.entity_index == 7 && state.bindings == IdPairs{{1, 2}, {1, 3}}, "recipient reconstructs the complete material pairs"
@@ -862,7 +864,7 @@ namespace
         entity->vars.model_index = 1;
         Require(fixture.materials.Bind(entity, "preset", "material"), "through-wall source has a binding");
         Require(fixture.materials.SetThroughWalls(entity, true), "through-wall source enabled");
-        const auto authorized = [&](int client) { return fixture.Packs(7, client); };
+        auto authorized = [&](int client) { return fixture.Packs(7, client); };
         for (int client = 1; client <= 6; ++client)
         {
             Require(authorized(client) == (client <= 2), "only ready recipients with materials V1 receive the visibility override");
@@ -904,7 +906,7 @@ namespace
         fixture.Frame();
         decoder.Read();
 
-        const IdPairs shared{{1, 2}, {1, 7}};
+        IdPairs shared{{1, 2}, {1, 7}};
         Require(OnlyMaterial(decoder, 1).bindings == shared, "recipient inherits all shared materials");
         Require(OnlyMaterial(decoder, 2).bindings == IdPairs{{1, 2}, {1, 7}, {1, 5}}, "private material comes last");
         Require(OnlyMaterial(decoder, 3).bindings == shared, "other player keeps shared materials");
@@ -1106,7 +1108,7 @@ namespace
         std::memcpy(memory.data(), &header, sizeof(header));
         Amx amx{};
         amx.base = reinterpret_cast<unsigned char*>(memory.data());
-        const cell strings[]{'p', 0, 'm', 0, 'u', 'W', 'e', 'a', 'r', 0};
+        cell strings[]{'p', 0, 'm', 0, 'u', 'W', 'e', 'a', 'r', 0};
         std::memcpy(amx.base + header.dat, strings, sizeof(strings));
 
         cell bind[]{4 * sizeof(cell), 3, 0, 2 * sizeof(cell), 1};
@@ -1185,7 +1187,7 @@ namespace
         AmxHeader header{};
         header.dat = sizeof(header);
         std::memcpy(memory.data(), &header, sizeof(header));
-        const std::array<cell, 6> name{'u', 'W', 'e', 'a', 'r', 0};
+        std::array<cell, 6> name{'u', 'W', 'e', 'a', 'r', 0};
         std::memcpy(reinterpret_cast<unsigned char*>(memory.data()) + header.dat, name.data(), sizeof(name));
         Amx amx{};
         amx.base = reinterpret_cast<unsigned char*>(memory.data());
@@ -1265,7 +1267,7 @@ namespace msg_ex
 
 int main(int argc, char** argv)
 {
-    const std::map<std::string, void (*)()> scenarios{
+    std::map<std::string, void (*)()> scenarios{
         {"ownership-new-bind", [] { RecycledId(true, OwnershipAction::Bind); }},
         {"ownership-new-param", [] { RecycledId(true, OwnershipAction::Param); }},
         {"ownership-new-clear", [] { RecycledId(true, OwnershipAction::Clear); }},

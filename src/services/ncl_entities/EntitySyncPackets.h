@@ -37,10 +37,7 @@ namespace EntitySyncPackets
         std::vector<uint16_t> string_ids;
         std::string error;
 
-        explicit operator bool() const
-        {
-            return error.empty();
-        }
+        explicit operator bool() const;
     };
 
     enum class Mutation

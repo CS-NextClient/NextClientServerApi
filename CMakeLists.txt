@@ -143,6 +143,7 @@ add_library(${PROJECT_NAME} SHARED
         src/services/ncl_entities/WeaponEntitySync.cpp
         src/services/ncl_entities/MaterialEntitySync.h
         src/services/ncl_entities/MaterialEntitySync.cpp
+        src/services/ncl_entities/MaterialVisibilityPolicy.cpp
         src/services/StringRegistry.h
         src/services/StringRegistry.cpp
         src/services/hud_messages.cpp
@@ -277,7 +278,9 @@ if (NEXTCLIENTAPI_BUILD_TESTS)
     target_link_libraries(extended-ammo-delivery-tests PRIVATE Pal::Sigslot kangaru::kangaru easyloggingpp::easyloggingpp)
     add_test(NAME extended-ammo-delivery COMMAND extended-ammo-delivery-tests)
 
-    add_executable(material-visibility-tests tests/MaterialVisibilityPolicyTests.cpp)
+    add_executable(material-visibility-tests
+            tests/MaterialVisibilityPolicyTests.cpp
+            src/services/ncl_entities/MaterialVisibilityPolicy.cpp)
     target_include_directories(material-visibility-tests PRIVATE src)
     add_test(NAME material-visibility-policy COMMAND material-visibility-tests)
 
@@ -294,7 +297,8 @@ if (NEXTCLIENTAPI_BUILD_TESTS)
             src/services/StringRegistry.cpp
             src/services/ncl_entities/EntitySync.cpp
             src/services/ncl_entities/EntitySyncPackets.cpp
-            src/services/ncl_entities/MaterialEntitySync.cpp)
+            src/services/ncl_entities/MaterialEntitySync.cpp
+            src/services/ncl_entities/MaterialVisibilityPolicy.cpp)
     target_include_directories(material-entity-sync-tests PRIVATE
             tests/fakes src include deps/openssl/include
             deps/goldsrc/core/include deps/goldsrc/cssdk/include

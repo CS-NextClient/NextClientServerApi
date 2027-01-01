@@ -17,7 +17,7 @@ namespace
             return nullptr;
         }
 
-        const cell entity_index = params[1];
+        cell entity_index = params[1];
         if (entity_index <= 0 || !cssdk::IsValidEntityIndex(entity_index))
         {
             LOG(ERROR) << "invalid entity index " << entity_index;
@@ -140,7 +140,7 @@ static cell AMX_NATIVE_CALL ncl_mat_param(Amx* amx, cell* params)
         return FALSE;
     }
 
-    const float value = amx::CellToFloat(params[arg_value]);
+    float value = amx::CellToFloat(params[arg_value]);
     return GetMaterialNclEntitySync().SetParam(entity, texture, name, value, params[arg_recipient]) ? TRUE : FALSE;
 }
 
@@ -171,7 +171,7 @@ static cell AMX_NATIVE_CALL ncl_mat_param_all(Amx* amx, cell* params)
         return FALSE;
     }
 
-    const float value = amx::CellToFloat(params[arg_value]);
+    float value = amx::CellToFloat(params[arg_value]);
     return GetMaterialNclEntitySync().SetParam(entity, "", name, value, params[arg_recipient]) ? TRUE : FALSE;
 }
 

@@ -384,6 +384,11 @@ namespace
     }
 } // namespace
 
+EntitySyncPackets::Result::operator bool() const
+{
+    return error.empty();
+}
+
 bool EntitySyncPackets::PublishCreate(
     const Result& prepared,
     uint16_t entity_id,

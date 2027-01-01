@@ -15,54 +15,7 @@ namespace
     using FloatPairs = std::vector<std::pair<uint16_t, float>>;
     using IdPairs = std::vector<std::pair<uint16_t, uint16_t>>;
 
-    void Require(bool condition, const char* scenario)
-    {
-        if (!condition)
-        {
-            std::cerr << "FAILED: " << scenario << '\n';
-            std::exit(EXIT_FAILURE);
-        }
-    }
-
-    uint32_t Bits(float value)
-    {
-        uint32_t bits;
-        std::memcpy(&bits, &value, sizeof(bits));
-        return bits;
-    }
-
-    void CheckFieldValueTransitions()
-    {
-        const std::vector<FieldValue> alternatives{
-            FieldValue{uint8_t{9}},
-            FieldValue{uint16_t{99}},
-            FieldValue{uint32_t{999}},
-            FieldValue{-0.125f},
-            FieldValue{IdPairs{{1, 2}}},
-            FieldValue{ArrayStringIdPairsDelta{{{1, 2}}, {{3, 4}}, true}},
-            FieldValue{FloatPairs{{1, 0.1234567f}}},
-            FieldValue{ArrayStringIdFloatPairsDelta{{{1, -0.1234567f}}, {3}, true}}
-        };
-
-        FieldValue default_value;
-        Require(default_value.value.index() == 0, "default variant type");
-        Require(std::get<uint8_t>(default_value.value) == 0, "default variant value");
-
-        for (const FieldValue& initial : alternatives)
-        {
-            for (const FieldValue& requested : alternatives)
-            {
-                FieldValue copied = initial;
-                copied = requested;
-                Require(copied == requested, "copy assignment across every variant alternative");
-
-                FieldValue moved = initial;
-                FieldValue replacement = requested;
-                moved = std::move(replacement);
-                Require(moved == requested, "move assignment across every variant alternative");
-            }
-        }
-    }
+    void Require(bool condition, const char* scenario);
 
     struct Decoder
     {
@@ -77,7 +30,7 @@ namespace
             {
                 Require(packet.bytes.size() <= 192, "bounded packet");
                 size_t offset = 0;
-                const auto word = [&](size_t count) {
+                auto word = [&](size_t count) {
                     Require(offset + count <= packet.bytes.size(), "complete independent decode");
                     uint32_t value = 0;
                     for (size_t i = 0; i < count; ++i)
@@ -123,7 +76,7 @@ namespace
                         uint32_t value = word(bit == 2 ? 2 : 4);
                         if (bit == 2)
                         {
-                            const std::pair<uint16_t, uint16_t> pair{key, static_cast<uint16_t>(value)};
+                            std::pair<uint16_t, uint16_t> pair{key, static_cast<uint16_t>(value)};
                             if (std::find(bindings.begin(), bindings.end(), pair) == bindings.end())
                             {
                                 bindings.push_back(pair);
@@ -140,7 +93,7 @@ namespace
                         uint16_t key = static_cast<uint16_t>(word(2));
                         if (bit == 2)
                         {
-                            const std::pair<uint16_t, uint16_t> pair{key, static_cast<uint16_t>(word(2))};
+                            std::pair<uint16_t, uint16_t> pair{key, static_cast<uint16_t>(word(2))};
                             bindings.erase(std::remove(bindings.begin(), bindings.end(), pair), bindings.end());
                         }
                         else
@@ -153,13 +106,63 @@ namespace
             }
         }
     };
+
+    void Require(bool condition, const char* scenario)
+    {
+        if (!condition)
+        {
+            std::cerr << "FAILED: " << scenario << '\n';
+            std::exit(EXIT_FAILURE);
+        }
+    }
+
+    uint32_t Bits(float value)
+    {
+        uint32_t bits;
+        std::memcpy(&bits, &value, sizeof(bits));
+        return bits;
+    }
+
+    void CheckFieldValueTransitions()
+    {
+        std::vector<FieldValue> alternatives{
+            FieldValue{uint8_t{9}},
+            FieldValue{uint16_t{99}},
+            FieldValue{uint32_t{999}},
+            FieldValue{-0.125f},
+            FieldValue{IdPairs{{1, 2}}},
+            FieldValue{ArrayStringIdPairsDelta{{{1, 2}}, {{3, 4}}, true}},
+            FieldValue{FloatPairs{{1, 0.1234567f}}},
+            FieldValue{ArrayStringIdFloatPairsDelta{{{1, -0.1234567f}}, {3}, true}}
+        };
+
+        FieldValue default_value;
+        Require(default_value.value.index() == 0, "default variant type");
+        Require(std::get<uint8_t>(default_value.value) == 0, "default variant value");
+
+        for (const FieldValue& initial : alternatives)
+        {
+            for (const FieldValue& requested : alternatives)
+            {
+                FieldValue copied = initial;
+                copied = requested;
+                Require(copied == requested, "copy assignment across every variant alternative");
+
+                FieldValue moved = initial;
+                FieldValue replacement = requested;
+                moved = std::move(replacement);
+                Require(moved == requested, "move assignment across every variant alternative");
+            }
+        }
+    }
+
 } // namespace
 
 int main()
 {
     CheckFieldValueTransitions();
 
-    const std::vector<EntitySyncPackets::Field> schema{
+    std::vector<EntitySyncPackets::Field> schema{
         {1, FieldType::UINT}, {2, FieldType::ARRAY_STRING_ID_PAIRS_DELTA}, {4, FieldType::ARRAY_STRING_ID_FLOAT_PAIRS_DELTA}
     };
     FloatPairs values{{501, 0.1234567f}, {502, -0.1257f}, {503, std::numeric_limits<float>::denorm_min()}, {504, -0.0f}};
@@ -225,7 +228,7 @@ int main()
     FieldValue replacement_pending;
     FieldValue previous_bindings{bindings};
     FieldValue requested_bindings{replacement};
-    const EntitySyncPackets::Mutation binding_replacement_mutation = EntitySyncPackets::ApplyUpdate(
+    EntitySyncPackets::Mutation binding_replacement_mutation = EntitySyncPackets::ApplyUpdate(
         FieldType::ARRAY_STRING_ID_PAIRS_DELTA, &previous_bindings, requested_bindings, replacement_full, replacement_pending
     );
     Require(binding_replacement_mutation == EntitySyncPackets::Mutation::Changed, "repeated-preset full replacement changes the cache");
@@ -234,7 +237,7 @@ int main()
     state.Read(EntitySyncPackets::PrepareUpdate(3, 41, schema, replacement_cache, {{2, replacement_pending}}, 2));
     Require(state.bindings == replacement, "complete repeated-preset replacement preserves every pair and its order");
 
-    const IdPairs removed_pairs{replacement[0], replacement[46]};
+    IdPairs removed_pairs{replacement[0], replacement[46]};
     ArrayStringIdPairsDelta binding_removal;
     binding_removal.removed = removed_pairs;
     state.Read(EntitySyncPackets::PrepareUpdate(3, 41, schema, replacement_cache, {{2, FieldValue{binding_removal}}}, 2));
@@ -342,7 +345,7 @@ int main()
             EntitySyncPackets::PrepareUpdate(3, 41, {{2, FieldType::ARRAY_STRING_ID_PAIRS}}, {{2, FieldValue{pairs}}}, {}, 2);
         Require(static_cast<bool>(result) == (count == 46), "full-only exact capacity");
     }
-    const IdPairs exact(bindings.begin(), bindings.begin() + 46);
+    IdPairs exact(bindings.begin(), bindings.begin() + 46);
     std::vector<EntitySyncPackets::Field> capacity_schema{
         {1, FieldType::BYTE}, {2, FieldType::USHORT}, {4, FieldType::ARRAY_STRING_ID_PAIRS}
     };

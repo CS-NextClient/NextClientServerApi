@@ -23,9 +23,9 @@ namespace
 
     // The order of this list is the order the fields are written when an entity is created,
     // so it has to match the client's declaration exactly.
-    constexpr uint16_t FIELD_ENTITY_INDEX = 1u << 0;
-    constexpr uint16_t FIELD_MATERIALS = 1u << 1;
-    constexpr uint16_t FIELD_PARAMS = 1u << 2;
+    constexpr uint16_t kFieldEntityIndex = 1u << 0;
+    constexpr uint16_t kFieldMaterials = 1u << 1;
+    constexpr uint16_t kFieldParams = 1u << 2;
 
     // Separates the texture from the parameter in an instance key. Safe because a studio
     // texture name is a file name without a path.
@@ -226,7 +226,7 @@ bool MaterialEntitySync::IsCurrent(const Source& source, cssdk::Edict* entity, C
 
 MaterialEntitySync::Source* MaterialEntitySync::Ensure(cssdk::Edict* entity, ClientId recipient)
 {
-    const int index = type_conversion::IndexOfEntity(entity);
+    int index = type_conversion::IndexOfEntity(entity);
     Source& source = sources_[index];
     RefreshDestination(index, source);
     if (IsCurrent(source, entity, recipient))
@@ -237,16 +237,16 @@ MaterialEntitySync::Source* MaterialEntitySync::Ensure(cssdk::Edict* entity, Cli
     if (source.serial != entity->serial_number)
     {
         visibility_.Disable(index);
-        source = {};
+        source = Source{};
         source.serial = entity->serial_number;
     }
 
     Assignment& assignment = source.assignments[recipient];
     assignment.through_walls.reset();
     std::unordered_map<uint16_t, FieldValue> fields;
-    fields.emplace(FIELD_MATERIALS, source.Bindings(recipient));
-    fields.emplace(FIELD_PARAMS, source.Parameters(recipient));
-    const VisibilityReference anchor =
+    fields.emplace(kFieldMaterials, source.Bindings(recipient));
+    fields.emplace(kFieldParams, source.Parameters(recipient));
+    VisibilityReference anchor =
         source.AllowsThroughWalls(recipient) ? VisibilityReference::Broadcast() : VisibilityReference::BindEdictPAS(entity);
     assignment.sync_id = entity_sync_.Create(kMaterialTypeId, entity, std::move(fields), anchor, recipient);
     if (!assignment.sync_id)
@@ -272,7 +272,7 @@ void MaterialEntitySync::UpdateBindings(cssdk::Edict* entity, Source& source, Cl
             assignment.through_walls.reset();
         }
 
-        entity_sync_.Update(assignment.sync_id, FIELD_MATERIALS, source.Bindings(client));
+        entity_sync_.Update(assignment.sync_id, kFieldMaterials, source.Bindings(client));
     }
 
     ReleaseUnusedAssignments(entity, source);
@@ -287,7 +287,7 @@ bool MaterialEntitySync::Bind(cssdk::Edict* entity, const std::string& preset, c
         return false;
     }
 
-    const Binding pair{string_registry_.GetOrRegister(preset), string_registry_.GetOrRegister(material)};
+    Binding pair{string_registry_.GetOrRegister(preset), string_registry_.GetOrRegister(material)};
     if (!pair.first || !pair.second)
     {
         return false;
@@ -323,7 +323,7 @@ bool MaterialEntitySync::Unbind(cssdk::Edict* entity, const std::string& preset,
     }
 
     Source& source = it->second;
-    const Binding pair{string_registry_.GetOrRegister(preset), string_registry_.GetOrRegister(material)};
+    Binding pair{string_registry_.GetOrRegister(preset), string_registry_.GetOrRegister(material)};
     std::vector<Binding>& materials = source.assignments.at(recipient).materials;
     auto found = std::find(materials.begin(), materials.end(), pair);
     if (found == materials.end())
@@ -338,7 +338,7 @@ bool MaterialEntitySync::Unbind(cssdk::Edict* entity, const std::string& preset,
 
 void MaterialEntitySync::RemoveAssignment(cssdk::Edict* entity, Source& source, ClientId client)
 {
-    const uint16_t id = source.assignments.at(client).sync_id;
+    uint16_t id = source.assignments.at(client).sync_id;
     if (entity_sync_.IsBoundTo(id, kMaterialTypeId, entity, source.serial, client))
     {
         entity_sync_.Destroy(id);
@@ -365,7 +365,7 @@ bool MaterialEntitySync::Clear(cssdk::Edict* entity, ClientId recipient)
         return false;
     }
 
-    const int index = type_conversion::IndexOfEntity(entity);
+    int index = type_conversion::IndexOfEntity(entity);
     auto it = sources_.find(index);
     if (it == sources_.end())
     {
@@ -420,7 +420,7 @@ bool MaterialEntitySync::SetParam(
         return false;
     }
 
-    const uint16_t key_id = string_registry_.GetOrRegister(key);
+    uint16_t key_id = string_registry_.GetOrRegister(key);
     if (!key_id)
     {
         return false;
@@ -448,12 +448,12 @@ bool MaterialEntitySync::SetParam(
         {
             if (client && !personal.params.count(key_id) && IsCurrent(*source, entity, client))
             {
-                entity_sync_.Update(personal.sync_id, FIELD_PARAMS, delta);
+                entity_sync_.Update(personal.sync_id, kFieldParams, delta);
             }
         }
     }
 
-    entity_sync_.Update(assignment.sync_id, FIELD_PARAMS, std::move(delta));
+    entity_sync_.Update(assignment.sync_id, kFieldParams, std::move(delta));
     return true;
 }
 
@@ -467,9 +467,9 @@ void MaterialEntitySync::ServerActivatedHandler(ServerActivatedEvent event)
 
     material_type.type_id = kMaterialTypeId;
     material_type.fields = {
-        {FIELD_ENTITY_INDEX, FieldType::UINT, FieldTracking::BOUND_EDICT, EntityIndexGetter},
-        {FIELD_MATERIALS, FieldType::ARRAY_STRING_ID_PAIRS_DELTA, FieldTracking::MANUAL, nullptr},
-        {FIELD_PARAMS, FieldType::ARRAY_STRING_ID_FLOAT_PAIRS_DELTA, FieldTracking::MANUAL, nullptr},
+        {kFieldEntityIndex, FieldType::UINT, FieldTracking::BOUND_EDICT, EntityIndexGetter},
+        {kFieldMaterials, FieldType::ARRAY_STRING_ID_PAIRS_DELTA, FieldTracking::MANUAL, nullptr},
+        {kFieldParams, FieldType::ARRAY_STRING_ID_FLOAT_PAIRS_DELTA, FieldTracking::MANUAL, nullptr},
     };
 
     entity_sync_.RegisterType(material_type);
@@ -493,7 +493,7 @@ bool MaterialEntitySync::SetThroughWalls(cssdk::Edict* entity, bool enabled, Cli
         return false;
     }
 
-    const int index = type_conversion::IndexOfEntity(entity);
+    int index = type_conversion::IndexOfEntity(entity);
     auto it = sources_.find(index);
     if (it == sources_.end())
     {
@@ -502,7 +502,7 @@ bool MaterialEntitySync::SetThroughWalls(cssdk::Edict* entity, bool enabled, Cli
 
     Source& source = it->second;
     RefreshDestination(index, source);
-    const ClientId existing = source.assignments.count(recipient) ? recipient : 0;
+    ClientId existing = source.assignments.count(recipient) ? recipient : 0;
     if (!IsCurrent(source, entity, existing) || !source.HasBinding(existing))
     {
         return !enabled;
@@ -539,7 +539,7 @@ void MaterialEntitySync::UpdateAnchors(cssdk::Edict* entity, Source& source)
             continue;
         }
 
-        const bool enabled = source.AllowsThroughWalls(client);
+        bool enabled = source.AllowsThroughWalls(client);
         active |= enabled;
         entity_sync_.SetAnchor(assignment.sync_id, enabled ? VisibilityReference::Broadcast() : VisibilityReference::BindEdictPAS(entity));
     }
@@ -565,7 +565,7 @@ void MaterialEntitySync::RefreshDestination(int index, Source& source)
     }
 
     cssdk::Edict* drawn = ResolveDrawnEntity(entity);
-    const MaterialEntityIdentity destination =
+    MaterialEntityIdentity destination =
         drawn ? MaterialEntityIdentity{type_conversion::IndexOfEntity(drawn), drawn->serial_number} : MaterialEntityIdentity{};
     if (!visibility_.Update({index, source.serial}, destination, drawn != nullptr))
     {
@@ -593,7 +593,7 @@ void MaterialEntitySync::RefreshVisibility()
 bool MaterialEntitySync::AllowsThroughWalls(int index, ClientId client) const
 {
     const Source& source = sources_.at(index);
-    const ClientId scope = source.assignments.count(client) ? client : 0;
+    ClientId scope = source.assignments.count(client) ? client : 0;
     cssdk::Edict* entity = type_conversion::EdictByIndex(index);
     return IsCurrent(source, entity, scope) && source.AllowsThroughWalls(scope);
 }
@@ -604,20 +604,20 @@ bool MaterialEntitySync::CheckRecipient(cssdk::Edict* host) const
     {
         return false;
     }
-    const int client = type_conversion::IndexOfEntity(host);
+    int client = type_conversion::IndexOfEntity(host);
 
     return connected_[client] && next_client_info_.IsClientReady(client) &&
            (next_client_info_.GetSupportedFeatures(client) & FEATURE_MATERIALS_V1);
 }
 
 cssdk::qboolean MaterialEntitySync::PackPre(
-    cssdk::EntityState*,
-    int,
+    cssdk::EntityState* /*state*/,
+    int /*index*/,
     cssdk::Edict* entity,
     cssdk::Edict* host,
-    int,
-    cssdk::qboolean,
-    unsigned char*
+    int /*host_flags*/,
+    cssdk::qboolean /*player*/,
+    unsigned char* /*visibility_set*/
 )
 {
     instance_->RefreshVisibility();
@@ -638,7 +638,7 @@ cssdk::qboolean MaterialEntitySync::PackPost(cssdk::EntityState*, int, cssdk::Ed
 cssdk::qboolean MaterialEntitySync::VisibilityPre(cssdk::Edict* entity, unsigned char*)
 {
     instance_->RefreshVisibility();
-    const MaterialEntityIdentity identity = instance_->visibility_.get_host();
+    MaterialEntityIdentity identity = instance_->visibility_.get_host();
     if (identity.index > 0)
     {
         cssdk::Edict* host = type_conversion::EdictByIndex(identity.index);
