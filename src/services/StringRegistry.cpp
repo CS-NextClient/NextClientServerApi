@@ -16,7 +16,7 @@ namespace
 
     // ClientStringRegistry disconnects on the next distinct ID, including IDs shared with materials.
     constexpr size_t kMaxClientStrings = 2048;
-}
+} // namespace
 
 StringRegistry::StringRegistry(ServerEventsManager& server_events_manager)
 {
@@ -30,6 +30,12 @@ bool StringRegistry::IsRegistrable(const std::string& str)
     return !str.empty() && str.size() <= msg_ex::kMaxPayload - kRegistrationOverhead;
 }
 
+uint16_t StringRegistry::FindId(const std::string& str) const
+{
+    auto it = string_to_id_.find(str);
+    return it == string_to_id_.end() ? 0 : it->second;
+}
+
 uint16_t StringRegistry::GetOrRegister(const std::string& str)
 {
     if (!IsRegistrable(str))
@@ -37,10 +43,9 @@ uint16_t StringRegistry::GetOrRegister(const std::string& str)
         return 0;
     }
 
-    auto it = string_to_id_.find(str);
-    if (it != string_to_id_.end())
+    if (uint16_t id = FindId(str))
     {
-        return it->second;
+        return id;
     }
 
     if (next_id_ == 0)
@@ -64,14 +69,13 @@ uint16_t StringRegistry::GetOrRegisterForClient(ClientId client, const std::stri
         return GetOrRegister(str);
     }
 
-    auto it = string_to_id_.find(str);
-
-    if (it == string_to_id_.end() || (full && !client_known_ids_.at(client).count(it->second)))
+    uint16_t id = FindId(str);
+    if (full && !client_known_ids_.at(client).count(id))
     {
         return 0;
     }
 
-    return it->second;
+    return id;
 }
 
 bool StringRegistry::EnsureSent(ClientId client, uint16_t string_id, int* available)

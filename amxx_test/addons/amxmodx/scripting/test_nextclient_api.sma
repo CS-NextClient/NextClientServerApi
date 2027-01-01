@@ -977,7 +977,10 @@ public cmd_ncl_test_mat_bind(id) {
     // one depends on whether the model replacement is enabled above.
     if (material[0] == EOS) {
         for (new i = 0; i < sizeof(MAT_TEST_MATERIALS); i++) {
-            ncl_mat_bind(weapon_ent, MAT_PRESET_FILE, MAT_TEST_MATERIALS[i]);
+            if (!ncl_mat_bind(weapon_ent, MAT_PRESET_FILE, MAT_TEST_MATERIALS[i])) {
+                log_to_file(LOG_FILE, "[ERROR] <ncl_mat_bind> Failed for ^"%s^" on ent %d", MAT_TEST_MATERIALS[i], weapon_ent);
+                return PLUGIN_HANDLED;
+            }
         }
 
         log_to_file(LOG_FILE, "NATIVE <ncl_mat_bind> every test material put on %s (ent: %d) for player: %n", MAT_TEST_WEAPON_NAME, weapon_ent, id);

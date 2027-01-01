@@ -22,6 +22,7 @@ class StringRegistry : public sigslot::observer
 public:
     explicit StringRegistry(ServerEventsManager& server_events_manager);
 
+    uint16_t FindId(const std::string& str) const;
     uint16_t GetOrRegister(const std::string& str);
     uint16_t GetOrRegisterForClient(ClientId client, const std::string& str);
     bool EnsureSent(ClientId client, uint16_t string_id, int* available = nullptr);

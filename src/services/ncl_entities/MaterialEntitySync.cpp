@@ -224,7 +224,7 @@ bool MaterialEntitySync::IsCurrent(const Source& source, cssdk::Edict* entity, C
            entity_sync_.IsBoundTo(it->second.sync_id, kMaterialTypeId, entity, source.serial, recipient);
 }
 
-MaterialEntitySync::Source* MaterialEntitySync::Ensure(cssdk::Edict* entity, ClientId recipient)
+MaterialEntitySync::Source* MaterialEntitySync::Ensure(cssdk::Edict* entity, ClientId recipient, std::optional<bool> through_walls)
 {
     int index = type_conversion::IndexOfEntity(entity);
     Source& source = sources_[index];
@@ -242,7 +242,8 @@ MaterialEntitySync::Source* MaterialEntitySync::Ensure(cssdk::Edict* entity, Cli
     }
 
     Assignment& assignment = source.assignments[recipient];
-    assignment.through_walls.reset();
+    // Create can deliver immediately, so the first anchor must include the personal override.
+    assignment.through_walls = through_walls;
     std::unordered_map<uint16_t, FieldValue> fields;
     fields.emplace(kFieldMaterials, source.Bindings(recipient));
     fields.emplace(kFieldParams, source.Parameters(recipient));
@@ -323,7 +324,7 @@ bool MaterialEntitySync::Unbind(cssdk::Edict* entity, const std::string& preset,
     }
 
     Source& source = it->second;
-    Binding pair{string_registry_.GetOrRegister(preset), string_registry_.GetOrRegister(material)};
+    Binding pair{string_registry_.FindId(preset), string_registry_.FindId(material)};
     std::vector<Binding>& materials = source.assignments.at(recipient).materials;
     auto found = std::find(materials.begin(), materials.end(), pair);
     if (found == materials.end())
@@ -514,7 +515,11 @@ bool MaterialEntitySync::SetThroughWalls(cssdk::Edict* entity, bool enabled, Cli
         return false;
     }
 
-    if (existing != recipient && !Ensure(entity, recipient))
+    if (existing == recipient)
+    {
+        source.assignments.at(recipient).through_walls = enabled;
+    }
+    else if (!Ensure(entity, recipient, enabled))
     {
         return false;
     }
@@ -524,7 +529,6 @@ bool MaterialEntitySync::SetThroughWalls(cssdk::Edict* entity, bool enabled, Cli
         visibility_.Enable({index, source.serial}, {type_conversion::IndexOfEntity(drawn), drawn->serial_number}, true);
     }
 
-    source.assignments.at(recipient).through_walls = enabled;
     UpdateAnchors(entity, source);
     return true;
 }

@@ -550,7 +550,10 @@ namespace
         Fixture fixture;
         Require(fixture.materials.Bind(&fixture.edicts[2], "preset", "material"), "initial binding accepted");
         Require(!fixture.materials.Unbind(&fixture.edicts[2], "unknown", std::string(190, 'm')), "oversized unbind rejected");
+        Require(!fixture.materials.Unbind(&fixture.edicts[2], "unknown", "missing"), "unknown pair rejected");
+        Require(!fixture.materials.Unbind(&fixture.edicts[2], "preset", "missing"), "unknown material rejected");
         Require(fixture.strings.GetOrRegister("marker") == 3, "rejected unbind registers neither argument");
+        Require(fixture.materials.Unbind(&fixture.edicts[2], "preset", "material"), "existing pair still removable");
     }
     void RecycledId(bool new_serial, OwnershipAction action, bool other_type = false)
     {
@@ -1074,12 +1077,16 @@ namespace
     void PersonalDisable()
     {
         Fixture fixture(2);
+        g_Visible[1] = false;
         TransportDecoder decoder;
         cssdk::Edict* target = &fixture.edicts[3];
         Require(fixture.materials.Bind(target, "preset", "shared"), "shared binding");
         Require(fixture.materials.SetParam(target, "", "uOccludedAmount", 0.75f), "shared fill");
         Require(fixture.materials.SetThroughWalls(target, true), "shared grant");
         Require(fixture.materials.SetThroughWalls(target, false, 1), "personal disable on a shared binding");
+        decoder.Read();
+        Require(!decoder.clients.count(1), "personal disable must not publish the assignment outside PAS");
+        g_Visible[1] = true;
         Require(fixture.materials.SetParam(target, "", "uOccludedAmount", 0.0f, 1), "personal zero overrides shared fill");
         fixture.Frame();
         decoder.Read();

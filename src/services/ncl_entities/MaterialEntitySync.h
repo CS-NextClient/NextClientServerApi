@@ -16,15 +16,7 @@
 #include "services/StringRegistry.h"
 #include "services/server_events/ServerEventsManager.h"
 
-// What a server has dressed an entity in.
-//
-// A type of its own rather than a field of the weapon: wearing a material is not a property
-// of being a weapon, and the client that draws them knows only entity indices. Anything with
-// an edict can wear one.
-//
-// Nothing announces the presets. A binding names the file its material comes from, and the
-// client reads that file the first time it needs it; delivering the file is ncl_upload_file's
-// job and nothing else's.
+// Bindings reference presets by name. The plugin distributes the preset files with ncl_upload_file.
 class MaterialEntitySync : public sigslot::observer
 {
 private:
@@ -82,7 +74,7 @@ private:
     void ClientDisconnectedHandler(ClientId client);
     bool IsValidRecipient(ClientId recipient) const;
     bool IsCurrent(const Source& source, cssdk::Edict* entity, ClientId recipient) const;
-    Source* Ensure(cssdk::Edict* entity, ClientId recipient);
+    Source* Ensure(cssdk::Edict* entity, ClientId recipient, std::optional<bool> through_walls = std::nullopt);
     void RemoveAssignment(cssdk::Edict* entity, Source& source, ClientId client);
     void ReleaseUnusedAssignments(cssdk::Edict* entity, Source& source);
     void UpdateBindings(cssdk::Edict* entity, Source& source, ClientId recipient);
