@@ -136,7 +136,7 @@ namespace radar
         bool CanApply(Change change) const;
         void RestartRound();
         std::vector<uint8_t> Encode(Change change, const AssetIds_t& assets) const;
-        std::vector<uint8_t> EncodeMotion(const std::vector<std::pair<int, int>>& changes, bool positions_changed) const;
+        std::vector<uint8_t> EncodeMotion(const std::unordered_map<int, int>& changes, bool positions_changed) const;
     };
 
     bool IsFlag(int value);

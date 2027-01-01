@@ -729,10 +729,10 @@ native bool:ncl_radar_set_signal(index, mode, bool:show_self = false);
 
 /**
  * Overrides a player's marker color without revealing the player. This color takes precedence over self and
- * team colors and expires when the marked player disconnects.
+ * team colors. Connecting or disconnecting a player in the target slot clears this color.
  *
  * @param index    Connected player index or NCL_RADAR_ALL.
- * @param player   Player slot whose marker is affected.
+ * @param player   Target slot from 1 to MaxClients. The slot may be empty.
  * @param red      Red component from 0 to 255.
  * @param green    Green component from 0 to 255.
  * @param blue     Blue component from 0 to 255.
@@ -745,7 +745,7 @@ native bool:ncl_radar_set_player_color(index, player, red, green, blue);
  * Removes an individual color override. The marker uses the applicable self or team color again.
  *
  * @param index    Connected player index or NCL_RADAR_ALL.
- * @param player   Player slot whose marker is affected.
+ * @param player   Target slot from 1 to MaxClients. The slot may be empty.
  *
  * @return         True if accepted, false for an invalid recipient or argument.
  */

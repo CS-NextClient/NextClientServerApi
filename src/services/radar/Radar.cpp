@@ -125,6 +125,8 @@ namespace radar
 
     void Radar::Recipient::ClearTransfer()
     {
+        motion_fields.clear();
+        positions_changed = false;
         transfer.clear();
         next_part = 0;
     }
@@ -171,7 +173,7 @@ namespace radar
         }
 
         Recipient& recipient = recipients_[event.client_id];
-        recipient = {};
+        recipient = Recipient{};
         recipient.connected = true;
         recipient.state = recipients_[0].state;
     }
@@ -226,7 +228,7 @@ namespace radar
 
         if (IsConnected(client))
         {
-            recipients_[client] = {};
+            recipients_[client] = Recipient{};
         }
 
         // Release all references before the slot can be reused.
@@ -252,7 +254,7 @@ namespace radar
 
             state.player_positions[client].reset();
             state.colors[client].reset();
-            state.player_visibility[client] = {};
+            state.player_visibility[client] = PlayerVisibility{};
 
             if (recipient.context && (removed || changed))
             {
@@ -572,7 +574,7 @@ namespace radar
 
     bool Radar::Reset(ClientId client)
     {
-        return Apply(client, {}, [](State& state) { state = {}; });
+        return Apply(client, {}, [](State& state) { state = State{}; });
     }
 
     void Radar::RestartRound()
@@ -593,7 +595,7 @@ namespace radar
 
         recipient.refresh_player_positions = false;
 
-        std::vector<std::pair<int, int>> changes;
+        bool sprites_changed = false;
 
         for (auto it = state.sprites.begin(); sample_bindings && it != state.sprites.end();)
         {
@@ -607,15 +609,17 @@ namespace radar
                 if (!ReadTransform(sprite, false))
                 {
                     it = state.sprites.erase(it);
+                    sprites_changed = true;
                     recipient.pending = Change{};
                     continue;
                 }
 
                 int fields = (position != sprite.position ? FollowPosition : 0) | (yaw != sprite.yaw ? FollowAngles : 0);
 
-                if (fields)
+                if (fields && recipient.context)
                 {
-                    changes.emplace_back(it->first, fields);
+                    sprites_changed = true;
+                    recipient.motion_fields[it->first] |= fields;
                 }
             }
 
@@ -635,18 +639,26 @@ namespace radar
             state.player_positions = player_positions;
         }
 
+        if (!sprites_changed && !positions_changed)
+        {
+            return;
+        }
+
+        // Until the first part is sent, rebuild from the latest values of all queued fields.
         if (recipient.pending)
         {
-            if (!changes.empty() || (positions_changed && recipient.pending->operation != Operation::Policy))
+            recipient.ClearTransfer();
+            if (sprites_changed || recipient.pending->operation != Operation::Policy)
             {
                 recipient.pending = Change{};
             }
+
+            return;
         }
-        else if (!changes.empty() || positions_changed)
-        {
-            recipient.transfer = state.EncodeMotion(changes, positions_changed);
-            recipient.snapshot = false;
-        }
+
+        recipient.positions_changed |= positions_changed;
+        recipient.transfer = state.EncodeMotion(recipient.motion_fields, recipient.positions_changed);
+        recipient.snapshot = false;
     }
 
     PlayerPositions_t Radar::CollectPlayerPositions(ClientId client) const
@@ -817,7 +829,7 @@ namespace radar
                 continue;
             }
 
-            if (recipient.transfer.empty() && (now >= recipient.next_sample || recipient.refresh_player_positions))
+            if (recipient.next_part == 0 && (now >= recipient.next_sample || recipient.refresh_player_positions))
             {
                 Sample(client, recipient, now);
             }
@@ -855,7 +867,6 @@ namespace radar
 
                 recipient.transfer = recipient.state.Encode(*recipient.pending, assets);
                 recipient.snapshot = recipient.pending->operation == Operation::Snapshot;
-                recipient.pending.reset();
             }
 
             int size = static_cast<int>(recipient.transfer.size());
@@ -892,6 +903,7 @@ namespace radar
 
             if (part == 0)
             {
+                recipient.pending.reset();
                 ++recipient.revision;
                 recipient.transfer_round = round_;
             }

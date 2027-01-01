@@ -118,11 +118,11 @@ namespace radar
                 int teams = CountSlots(state.team_colors);
                 int positions = CountSlots(state.player_positions);
 
-                int overrides = static_cast<int>(
-                    std::count_if(state.player_visibility.begin(), state.player_visibility.end(), [](const PlayerVisibility& entry) {
-                        return entry.is_set();
-                    })
-                );
+                int overrides = static_cast<int>(std::count_if(
+                    state.player_visibility.begin(),
+                    state.player_visibility.end(),
+                    [](const PlayerVisibility& entry) { return entry.is_set(); }
+                ));
 
                 Byte(policy.names | (overrides ? 128 : 0));
                 Byte(
@@ -417,7 +417,7 @@ namespace radar
         }
     }
 
-    std::vector<uint8_t> State::EncodeMotion(const std::vector<std::pair<int, int>>& changes, bool positions_changed) const
+    std::vector<uint8_t> State::EncodeMotion(const std::unordered_map<int, int>& changes, bool positions_changed) const
     {
         constexpr int kMotion = 6;
         constexpr int kPlayerPositions = 7;

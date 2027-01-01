@@ -151,9 +151,10 @@ namespace
             return g_Registered && id == 90 ? kRadarMessageName : nullptr;
         };
 
-        registry.get_hook_tables = [](
-                                       metamod::PluginInfo*, cssdk::EngineFunctions** funcs, cssdk::DllFunctions**, cssdk::DllNewFunctions**
-                                   ) { *funcs = &cssdk::g_engine_funcs; };
+        registry.get_hook_tables =
+            [](metamod::PluginInfo*, cssdk::EngineFunctions** funcs, cssdk::DllFunctions**, cssdk::DllNewFunctions**) {
+                *funcs = &cssdk::g_engine_funcs;
+            };
 
         engine.send_user_reg = [](cssdk::SizeBuf* buffer) {
             if (g_PendingStrings)
@@ -274,7 +275,7 @@ namespace
 
     void Join(ServerEventsManager& events, int client)
     {
-        g_Clients.slots.at(client) = {};
+        g_Clients.slots.at(client) = ClientInfo::Client{};
         g_Edicts[client].vars.containing_entity = &g_Edicts[client];
         g_Edicts[client].private_data = &g_Teams[client];
 
@@ -332,8 +333,8 @@ namespace
         auto first = [&](int client) { events.on_client_first_frame()(client); };
         auto ready = [](int client) { g_Clients.slots.at(client) = {true, FEATURE_ADVANCED_RADAR_V1}; };
 
-        const Bytes_t local = {0, 0, 0, 0, 0, 0, 0};
-        const Bytes_t defaults = {1, 2, 0, 0, 0, 69, 0, 0, 0, 0, 0};
+        Bytes_t local = {0, 0, 0, 0, 0, 0, 0};
+        Bytes_t defaults = {1, 2, 0, 0, 0, 69, 0, 0, 0, 0, 0};
 
         events.on_amxx_plugins_loaded()();
         events.on_client_connecting()(ClientConnectingEvent{3, "early", "local"});
@@ -389,7 +390,7 @@ namespace
 
         Require(Native("ncl_radar_set_site", {1, 7, 0, 12}, "B"), "site native");
         frame();
-        const Bytes_t site = {1, 0, 2, 1, 0, 1, 1, 0, 7, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 191, 0, 0, 0, 64, 1, 'B'};
+        Bytes_t site = {1, 0, 2, 1, 0, 1, 1, 0, 7, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 191, 0, 0, 0, 64, 1, 'B'};
         Require(Transfer(1, 2, 1, 1, 2) == site, "site ID, Float array and label");
 
         Require(Native("ncl_radar_clear_sites", {1, 0}), "hide sites");
@@ -412,8 +413,8 @@ namespace
             "register only for recipient"
         );
 
-        const Bytes_t sprite = {1, 0, 3, 9,  0, 0, 0, 255, 1,  0, 0, 0, 128, 63, 0,   0,   0, 191,
-                                0, 0, 0, 64, 1, 0, 0, 0,   63, 0, 0, 0, 63,  1,  253, 255, 1};
+        Bytes_t sprite = {1, 0, 3, 9,  0, 0, 0, 255, 1,  0, 0, 0, 128, 63, 0,   0,   0, 191,
+                          0, 0, 0, 64, 1, 0, 0, 0,   63, 0, 0, 0, 63,  1,  253, 255, 1};
         Require(Transfer(1, 2, 1, 1, 5) == sprite, "sprite dimensions, signed priority and lifetime");
 
         Require(Native("ncl_radar_remove_sprite", {1, 9}), "remove sprite");
@@ -426,7 +427,7 @@ namespace
         Require(g_Packets.empty() && g_Registrations.size() == 1, "other feature bits cannot enable radar or register assets");
         ready(2);
         frame();
-        const Bytes_t covered = {1, 2, 0, 0, 0, 69, 0, 0, 0, 0, 1, 1, 2, 3, 255, 1, 0, 1};
+        Bytes_t covered = {1, 2, 0, 0, 0, 69, 0, 0, 0, 0, 1, 1, 2, 3, 255, 1, 0, 1};
         Require(Transfer(2, 1, 2, 1, 1) == covered, "late API readiness inherits defaults");
 
         Require(Native("ncl_radar_clear_cover", {1}), "remove cover");
@@ -581,7 +582,7 @@ namespace
         cell fps = amx::FloatToCell(10.0f);
         Require(Native("ncl_radar_set_cover", {2, 1, 2, 3, 12, 0, 1, 128, fps, 0, 0}, "dot"), "animated translucent cover");
         frame();
-        const Bytes_t animated_cover = {2, 56, 1, 1, 0, 87, 255, 0, 0, 0, 0, 4, 1, 2, 3, 128, 255, 1, 0, 2, 0, 0, 32, 65};
+        Bytes_t animated_cover = {2, 56, 1, 1, 0, 87, 255, 0, 0, 0, 0, 4, 1, 2, 3, 128, 255, 1, 0, 2, 0, 0, 32, 65};
         Require(Transfer(2, 1, 9, 2, 1) == animated_cover, "extended snapshot");
 
         Require(Native("ncl_radar_clear_player_color", {2, 1}), "clear color");
@@ -636,16 +637,26 @@ namespace
         Require(Transfer(2, 2, 10, 2, 3) == Bytes_t{1, 0, 1, 0, 0}, "color cleared");
 
         Require(Native("ncl_radar_set_enemies", {2, 1}), "enable opponents");
+        g_Channel.cur_size = g_Channel.max_size - 43;
         frame();
-        Bytes_t enemy = Transfer(2, 2, 10, 2, 4);
+        Require(g_Packets.empty(), "one byte short of sending the enemy policy");
+
+        g_Edicts[1].vars.health = 0;
+        g_Channel.cur_size = 0;
+        tick();
+        Require(Transfer(2, 2, 10, 2, 4) == Bytes_t{1, 0, 1, 0, 0}, "omit an enemy who died before the first part could be sent");
+
+        g_Edicts[1].vars.health = 100;
+        tick();
+        Bytes_t enemy = Transfer(2, 2, 10, 2, 5);
         Require(
-            enemy.size() == 19 && enemy[4] == 128 && enemy[5] == 1 && enemy[6] == 1 && Read(enemy, 7) == amx::FloatToCell(12),
+            enemy.size() == 17 && enemy[2] == 7 && enemy[3] == 1 && enemy[4] == 1 && Read(enemy, 5) == amx::FloatToCell(12),
             "only living enemy slot and origin"
         );
 
         g_Teams[1] = cssdk::TeamName::Terrorist;
         tick();
-        Require(Transfer(2, 2, 10, 2, 5) == Bytes_t{1, 0, 7, 0}, "teammate removed");
+        Require(Transfer(2, 2, 10, 2, 6) == Bytes_t{1, 0, 7, 0}, "teammate removed");
 
         g_Teams[1] = cssdk::TeamName::Ct;
         g_Edicts[1].vars.health = 0;
@@ -655,7 +666,7 @@ namespace
         g_Edicts[1].vars.health = 100;
         Require(Native("ncl_radar_set_enemies", {2, 0}), "disable opponents");
         frame();
-        Require(Transfer(2, 2, 10, 2, 6) == Bytes_t{1, 0, 1, 0, 0}, "enemy list cleared");
+        Require(Transfer(2, 2, 10, 2, 7) == Bytes_t{1, 0, 1, 0, 0}, "enemy list cleared");
 
         Require(Native("ncl_radar_set_sprite", {2, 9, 12, 0, 1, half, half, 1, -3, 1, 0, 7, 1, 2, 1, half, 0}, "dot"), "manual origin");
         frame();
@@ -664,7 +675,7 @@ namespace
         Require(g_Registrations.size() == 2, "one registration per recipient");
         fixed.back() = 29 | 32;
         fixed.insert(fixed.end(), {7, 0, 0, 0, 180, 66, 0, 0, 0, 63});
-        Require(Transfer(2, 2, 10, 2, 7) == fixed, "fixed frame, scaled edge pin, manual position and entity yaw");
+        Require(Transfer(2, 2, 10, 2, 8) == fixed, "fixed frame, scaled edge pin, manual position and entity yaw");
 
         g_Edicts[1].vars.origin.x = 14;
         tick();
@@ -672,14 +683,14 @@ namespace
 
         g_Edicts[1].vars.angles.y = 180;
         tick();
-        Require(Transfer(2, 2, 10, 2, 8) == Bytes_t{1, 0, 6, 9, 0, 0, 0, 2, 0, 0, 52, 67}, "only yaw changed");
+        Require(Transfer(2, 2, 10, 2, 9) == Bytes_t{1, 0, 6, 9, 0, 0, 0, 2, 0, 0, 52, 67}, "only yaw changed");
 
         Require(
             Native("ncl_radar_set_sprite", {2, 9, 12, 0, 1, half, half, 1, -3, 1, 0, 0, 1, 1, 0, amx::FloatToCell(1.0f), 0}, "dot"),
             "position only"
         );
         frame();
-        Require(Read(Transfer(2, 2, 10, 2, 9), 10) == amx::FloatToCell(14), "follow entity position");
+        Require(Read(Transfer(2, 2, 10, 2, 10), 10) == amx::FloatToCell(14), "follow entity position");
 
         g_Edicts[1].vars.angles.y = 45;
         tick();
@@ -687,7 +698,7 @@ namespace
 
         g_Edicts[1].vars.origin.x = 15;
         tick();
-        Bytes_t moved = Transfer(2, 2, 10, 2, 10);
+        Bytes_t moved = Transfer(2, 2, 10, 2, 11);
         Require(moved.size() == 20 && moved[7] == 1 && Read(moved, 8) == amx::FloatToCell(15), "position only");
 
         Require(
@@ -695,32 +706,48 @@ namespace
             "follow both"
         );
         frame();
-        Transfer(2, 2, 10, 2, 11);
+        Transfer(2, 2, 10, 2, 12);
 
+        g_Channel.cur_size = g_Channel.max_size;
         g_Edicts[1].vars.angles.y = 30;
+        tick();
+        g_Edicts[1].vars.origin.x = 15.5f;
+        tick();
+        Require(g_Packets.empty(), "hold motion updates while the reliable channel is full");
+
+        g_Channel.cur_size = 0;
         g_Edicts[1].vars.origin.x = 16;
         tick();
-        Bytes_t both = Transfer(2, 2, 10, 2, 12);
-        Require(both.size() == 24 && both[7] == 3 && Read(both, 20) == amx::FloatToCell(30), "combined transform");
+        Bytes_t both = Transfer(2, 2, 10, 2, 13);
+        Require(
+            both.size() == 24 && both[7] == 3 && Read(both, 8) == amx::FloatToCell(16) && Read(both, 20) == amx::FloatToCell(30),
+            "keep the queued yaw and send only the latest position"
+        );
 
         g_Edicts[1].vars.origin.x = 17;
         cssdk::g_global_vars->time += 0.02f;
         Require(g_Radar->SetPolicy(2, {}), "unrelated edit between transform samples");
         frame();
-        Require(Transfer(2, 2, 10, 2, 13) == Bytes_t{1, 0, 1, 0, 0}, "a policy edit does not resample the entity");
+        Require(Transfer(2, 2, 10, 2, 14) == Bytes_t{1, 0, 1, 0, 0}, "a policy edit does not resample the entity");
 
         cssdk::g_global_vars->time += 0.09f;
         frame();
-        Require(Read(Transfer(2, 2, 10, 2, 14), 8) == amx::FloatToCell(17), "policy edits do not delay the next sample");
+        Require(Read(Transfer(2, 2, 10, 2, 15), 8) == amx::FloatToCell(17), "policy edits do not delay the next sample");
+
+        g_Channel.cur_size = g_Channel.max_size;
+        g_Edicts[1].vars.origin.x = 18;
+        tick();
+        Require(g_Packets.empty(), "hold a transform until the channel can send it");
 
         ++g_Edicts[1].serial_number;
+        g_Channel.cur_size = 0;
         tick();
-        Require(Transfer(2, 1, 10, 2, 15) == local, "entity reuse removes sprite");
+        Require(Transfer(2, 1, 10, 2, 16) == local, "entity reuse removes sprite");
 
         Require(!Native("ncl_radar_set_cover", {2, 1, 2, 3, 12, 0, 0, 255, fps, 1, 0}, "dot"), "reject fps with fixed frame");
         Require(Native("ncl_radar_set_cover", {2, 1, 2, 3, 12, 0, 0, 255, 0, 1, 0}, "dot"), "select cover frame");
         frame();
-        Require(Transfer(2, 2, 10, 2, 16) == Bytes_t{1, 0, 5, 1, 1, 2, 3, 255, 1, 0, 4, 1, 0}, "cover frame");
+        Require(Transfer(2, 2, 10, 2, 17) == Bytes_t{1, 0, 5, 1, 1, 2, 3, 255, 1, 0, 4, 1, 0}, "cover frame");
         Require(g_Registrations.size() == 2, "cover, updates and sprites share one string");
         g_Channel.max_size = 1560;
 
@@ -737,15 +764,15 @@ namespace
         Require(!g_Packets.empty() && g_Packets.size() < Read(g_Packets.front().bytes, 19, 2), "reliable capacity");
 
         Require(g_Radar->SetPolicy(2, {2}), "edit while a multipart snapshot is in flight");
+        tick();
+        Require(Read(Transfer(2, 1, 10, 2, 18), 4, 2) == 64 && g_Packets.empty(), "finish 64 sprites despite edits");
         frame();
-        Require(Read(Transfer(2, 1, 10, 2, 17), 4, 2) == 64 && g_Packets.empty(), "finish 64 sprites despite edits");
-        frame();
-        Require(Transfer(2, 2, 10, 2, 18) == Bytes_t{1, 0, 1, 2, 0}, "deliver the queued edit after the snapshot");
+        Require(Transfer(2, 2, 10, 2, 19) == Bytes_t{1, 0, 1, 2, 0}, "deliver the queued edit after the snapshot");
 
         g_Channel.max_size = static_cast<int>(g_Buffer.size());
         Require(g_Radar->SetSprite(2, 1, {"icon", {}, 0, 1, 2}), "replace at limit");
         frame();
-        Bytes_t indexed = Transfer(2, 2, 10, 2, 19);
+        Bytes_t indexed = Transfer(2, 2, 10, 2, 20);
         Require(indexed.size() == 35 && indexed[7] == 255 && indexed[8] == 66 && indexed[9] == 0, "registered string ID 66");
 
         Require(!g_Radar->SetSprite(2, 1, {"icon", {}, 0, 1, 2, 0, 0, 0, 0, 0, 5, 1}), "invalid entity index");
@@ -943,7 +970,7 @@ namespace
 
         for (int player = 1; player <= 3; ++player)
         {
-            g_Edicts[player] = {};
+            g_Edicts[player] = cssdk::Edict{};
             g_Edicts[player].vars.flags = player == 3 ? cssdk::FL_FAKE_CLIENT : 0;
             g_Edicts[player].vars.health = 100;
             g_Edicts[player].vars.origin.x = player * 10.0f;
@@ -970,8 +997,8 @@ namespace
         );
         tick();
 
-        const Bytes_t ally_position = {2, 0, 0, 160, 65, 0, 0, 0, 0, 0, 0, 0, 0};
-        const Bytes_t enemy_position = {3, 0, 0, 240, 65, 0, 0, 0, 0, 0, 0, 0, 0};
+        Bytes_t ally_position = {2, 0, 0, 160, 65, 0, 0, 0, 0, 0, 0, 0, 0};
+        Bytes_t enemy_position = {3, 0, 0, 240, 65, 0, 0, 0, 0, 0, 0, 0, 0};
 
         auto policy = [](int signal, const Bytes_t& position, const Bytes_t& overrides) {
             Bytes_t bytes = {128, static_cast<uint8_t>(signal << 2 | (position.empty() ? 0 : 128))};
@@ -1181,7 +1208,7 @@ namespace
 
         for (int client : {1, 2})
         {
-            g_Edicts[client] = {};
+            g_Edicts[client] = cssdk::Edict{};
             Join(events, client);
             events.on_client_first_frame()(client);
             g_Clients.slots[client] = {true, FEATURE_ADVANCED_RADAR_V1};

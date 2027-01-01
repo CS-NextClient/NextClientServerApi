@@ -37,6 +37,8 @@ namespace radar
             std::optional<Change> pending;
             float next_sample{};
             bool refresh_player_positions{};
+            std::unordered_map<int, int> motion_fields;
+            bool positions_changed{};
             std::vector<uint8_t> transfer;
             int next_part{};
             uint32_t transfer_round{};
