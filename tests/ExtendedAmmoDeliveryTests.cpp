@@ -475,7 +475,8 @@ int main()
     ClientApiProbe clients(events, protocol);
     auto declare = [&](ClientId id, const char* version) { protocol.on_client_auth()(ClientAuthEvent{id, version, false}); };
     auto frame = [&] { events.on_frame()(); };
-    declare(1, "2.6.0");
+    declare(1, "2.6.1");
+    Require(clients.GetSupportedFeatures(1) & FEATURE_EXTENDED_AMMO, "later versions do not need a feature list for ammo");
     events.on_player_think_post()(1);
     auto try_delivery = [&] {
         events.on_client_putinserver()(1);
@@ -558,6 +559,8 @@ int main()
         protocol.on_client_features()(ClientFeaturesEvent{id, *features});
     };
 
+    Require(!(clients.GetSupportedFeatures(1) & FEATURE_EXTENDED_AMMO), "2.6.0 previews have no extended HUD handlers");
+    report(1, {});
     report(2, "materials_v1\0advanced_radar_v1\0"sv);
     Require(!clients.GetSupportedFeatures(2), "feature names alone do not authenticate the client");
 
@@ -566,7 +569,7 @@ int main()
     events.on_player_think_post()(3);
     Require(
         (clients.GetSupportedFeatures(1) & (1 << 11)) && (clients.GetSupportedFeatures(2) & (1 << 11)),
-        "2.6.0 and newer versions publish extended ammo in the Pawn feature mask"
+        "stable 2.6.0 and newer versions publish extended ammo in the Pawn feature mask"
     );
     Require(!(clients.GetSupportedFeatures(3) & (1 << 11)), "older clients do not support extended ammo");
 
@@ -721,7 +724,14 @@ int main()
     frame();
     Require(g_Messages.empty() && !clients.GetSupportedFeatures(1), "the stock client reusing a slot receives no snapshot");
     declare(1, "2.6.0");
-    Require(!(clients.GetSupportedFeatures(1) & reported_features), "slot reuse drops reported features");
+    events.on_player_think_post()(1);
+    frame();
+    Require(!(clients.GetSupportedFeatures(1) & (reported_features | FEATURE_EXTENDED_AMMO)), "slot reuse drops the feature report");
+    Require(g_Messages.empty(), "2.6.0 previews receive no ammo snapshot");
+    report(1, {});
+    frame();
+    Require(g_Messages.size() == 1 && g_Messages.back().recipient == &edicts[1], "the first feature list enables ammo after readiness");
+    g_Messages.clear();
 
     events.on_client_connect_begin()(1);
     declare(1, "0.0.0");
@@ -865,6 +875,9 @@ int main()
     Require(clients.readiness_checks[4] == checks, "a stock client with extended armor must not be polled every frame");
     declare(4, "2.6.0");
     events.on_player_think_post()(4);
+    armor_events.on_frame()();
+    Require(g_Messages.empty(), "2.6.0 previews receive no extended armor");
+    report(4, {});
     armor_events.on_frame()();
     check_armor(4, 65536, 1);
     std::initializer_list<uint8_t> engine_text_messages = {

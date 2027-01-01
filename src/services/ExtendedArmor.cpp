@@ -8,6 +8,7 @@
 #include <metamod/utils.h>
 
 #include "hud_messages.h"
+#include "INextClientAPI.h"
 
 namespace
 {
@@ -91,7 +92,7 @@ ExtendedArmor::ExtendedArmor(ServerEventsManager& events, NextClientApi& clients
     events.on_message_begin_post().connect(&ExtendedArmor::Begin, this);
     events.on_message_end_post().connect(&ExtendedArmor::End, this);
     events.on_frame().connect(&ExtendedArmor::Retry, this);
-    clients.on_client_ready().connect(&ExtendedArmor::ClientReady, this);
+    clients.on_extended_ammo_ready().connect(&ExtendedArmor::ClientReady, this);
 }
 
 void ExtendedArmor::Activate(ServerActivatedEvent)
@@ -211,10 +212,8 @@ void ExtendedArmor::ClientReady(ClientId client)
 
 void ExtendedArmor::Send(ClientId client)
 {
-    NextClientVersion version;
-    if (!clients_.GetNextClientVersion(client, version) || version < NextClientVersion{2, 6, 0})
+    if (!(clients_.GetSupportedFeatures(client) & FEATURE_EXTENDED_AMMO))
     {
-        pending_[client] = 0;
         return;
     }
 

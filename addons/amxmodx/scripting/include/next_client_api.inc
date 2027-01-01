@@ -89,7 +89,7 @@ enum eFeaturesFlags (<<= 1) {
     // Reported independently of the client version.
     NCL_FEATURE_MATERIALS_V1,
     NCL_FEATURE_ADVANCED_RADAR_V1,
-    // Requires a reported version of 2.6.0 or later.
+    // Extended ammo and armor require stable NextClient 2.6.0 or later.
     NCL_FEATURE_EXTENDED_AMMO
 }
 
@@ -168,9 +168,10 @@ native bool:ncl_get_nextclient_version(id, &major = 0, &minor = 0, &patch = 0);
 
 /**
  * Returns the current feature mask. The client can add or withdraw materials_v1 and advanced_radar_v1
- * independently during play, regardless of its version. The module derives other flags from the reported
- * version. NCL_FEATURE_VERIFICATION indicates support for verification. Check ncl_is_using_nextclient() for
- * the player's actual status.
+ * independently during play. The module derives other flags from the reported version. For version 2.6.0,
+ * NCL_FEATURE_EXTENDED_AMMO becomes available only after the first valid feature list, even if it is empty.
+ * The 2.6.0 previews never send this list. NCL_FEATURE_VERIFICATION indicates support for verification.
+ * Check ncl_is_using_nextclient() for the player's actual status.
  *
  * @param id       Player index.
  *

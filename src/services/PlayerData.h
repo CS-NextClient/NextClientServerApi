@@ -12,7 +12,7 @@ struct PlayerData
     NextClientVersion client_version{};
     bool is_using_nextclient{};
     bool is_api_ready{};
-    ClientFeatures reported_features;
+    std::optional<ClientFeatures> reported_features;
     bool is_verified{};
     bool connection_logged{};
     std::string hwid{};

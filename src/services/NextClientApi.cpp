@@ -23,9 +23,9 @@ NextClientApi::NextClientApi(ServerEventsManager& server_events_manager, NclmPro
     nclm_protocol_.on_client_features().connect(&NextClientApi::ClientFeaturesHandler, this);
 }
 
-sigslot::signal<ClientId>& NextClientApi::on_client_ready() noexcept
+sigslot::signal<ClientId>& NextClientApi::on_extended_ammo_ready() noexcept
 {
-    return client_ready_;
+    return extended_ammo_ready_;
 }
 
 sigslot::signal<ClientId, int>& NextClientApi::on_features_removed() noexcept
@@ -135,17 +135,19 @@ int NextClientApi::GetSupportedFeatures(ClientId client)
         features |= (FEATURE_WEAPON_SOUND_OVERRIDE | FEATURE_INVERT_MOUSE);
     }
 
-    if (version >= NextClientVersion{2, 6, 0})
+    // The 2.6.0 previews use the release version number but never send a feature list.
+    NextClientVersion extended_ammo_version{2, 6, 0};
+    if (version > extended_ammo_version || (version == extended_ammo_version && player_data.reported_features))
     {
         features |= FEATURE_EXTENDED_AMMO;
     }
 
-    if (player_data.reported_features.materials_v1)
+    if (player_data.reported_features && player_data.reported_features->materials_v1)
     {
         features |= FEATURE_MATERIALS_V1;
     }
 
-    if (player_data.reported_features.advanced_radar_v1)
+    if (player_data.reported_features && player_data.reported_features->advanced_radar_v1)
     {
         features |= FEATURE_ADVANCED_RADAR_V1;
     }
@@ -330,7 +332,13 @@ void NextClientApi::ClientFeaturesHandler(ClientFeaturesEvent event)
 
     int previous = GetSupportedFeatures(event.client_id);
     it->second.reported_features = event.features;
-    int removed = previous & ~GetSupportedFeatures(event.client_id);
+    int current = GetSupportedFeatures(event.client_id);
+    int removed = previous & ~current;
+
+    if (it->second.is_api_ready && (current & ~previous & FEATURE_EXTENDED_AMMO))
+    {
+        extended_ammo_ready_(event.client_id);
+    }
 
     if (removed)
     {
@@ -348,7 +356,10 @@ void NextClientApi::PlayerPostThinkHandler(ClientId client)
     if (!data.is_api_ready && data.is_using_nextclient)
     {
         data.is_api_ready = true;
-        client_ready_(client);
+        if (GetSupportedFeatures(client) & FEATURE_EXTENDED_AMMO)
+        {
+            extended_ammo_ready_(client);
+        }
 
         amxx::ExecuteForward(forward_api_ready_, client);
     }
