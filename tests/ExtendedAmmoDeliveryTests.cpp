@@ -881,7 +881,24 @@ int main()
     battery(4, 131072, 0, true, true, engine_text_messages);
     check_armor(4, 131072, 1);
 
-    battery(4, 140000, 140000, true, true);
+    size_t before_view = g_Messages.size();
+    battery(4, 65536, 0, true, true, {static_cast<uint8_t>(cssdk::SvcMessage::SetView), 4, 0});
+    Require(g_Messages.size() == before_view + 1, "a camera change before Battery and a nested event preserve one armor update");
+    check_armor(4, 65536, 1);
+
+    std::initializer_list<uint8_t> engine_effects = {
+        static_cast<uint8_t>(cssdk::SvcMessage::CrosshairAngle),
+        73,
+        0x70,
+        static_cast<uint8_t>(cssdk::SvcMessage::SoundFade),
+        73,
+        0x70,
+        0x11,
+        0
+    };
+    battery(4, 70000, 70000, false, false, engine_effects);
+    Require(g_Messages.size() == before_view + 1, "engine effect data cannot imitate a blocked Battery");
+    battery(4, 140000, 140000, true, true, engine_effects);
     check_armor(4, 140000, 1);
 
     edicts[4].vars.armor_value = 131072;

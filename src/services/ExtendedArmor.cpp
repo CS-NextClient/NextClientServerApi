@@ -31,10 +31,8 @@ namespace
 
             cssdk::SvcMessage service = static_cast<cssdk::SvcMessage>(id);
 
-            // Engine print and command functions can write directly to the channel during a message hook.
-            if (service == cssdk::SvcMessage::Print ||
-                service == cssdk::SvcMessage::CenterPrint ||
-                service == cssdk::SvcMessage::StuffText)
+            // Engine callbacks can append service messages before AMXX forwards Battery.
+            if (service == cssdk::SvcMessage::Print || service == cssdk::SvcMessage::CenterPrint || service == cssdk::SvcMessage::StuffText)
             {
                 data = std::find(data, end, uint8_t{});
                 if (data == end)
@@ -46,13 +44,19 @@ namespace
                 continue;
             }
 
-            // ReHLDS may publish pending user messages first, and AMXX callbacks can append other user messages.
             int size;
-            if (service == cssdk::SvcMessage::NewUserMsg)
+            if (service == cssdk::SvcMessage::SetView || service == cssdk::SvcMessage::CrosshairAngle)
+            {
+                size = 2; // One entity index or two angles.
+            }
+            else if (service == cssdk::SvcMessage::SoundFade)
+            {
+                size = 4;
+            }
+            else if (service == cssdk::SvcMessage::NewUserMsg)
             {
                 size = 18; // ID, size and the 16-byte name.
             }
-
             else if (!metamod::utils::GetUserMsgName(id, &size))
             {
                 break;
@@ -67,11 +71,13 @@ namespace
             {
                 break;
             }
+
             data += size;
         }
+
         return battery;
     }
-}
+} // namespace
 
 ExtendedArmor::ExtendedArmor(ServerEventsManager& events, NextClientApi& clients) :
     clients_(clients)
@@ -127,7 +133,7 @@ void ExtendedArmor::Begin(MessageBeginPostEvent event)
         return;
     }
 
-    cssdk::SizeBuf* channel = hud_messages::GetChannel(client);
+    const cssdk::SizeBuf* channel = hud_messages::GetChannel(client);
     if (channel && channel->data)
     {
         if (writes_.empty())
@@ -154,7 +160,7 @@ void ExtendedArmor::End()
         return;
     }
 
-    cssdk::SizeBuf* channel = hud_messages::GetChannel(client);
+    const cssdk::SizeBuf* channel = hud_messages::GetChannel(client);
     if (!channel || !channel->data || (channel->flags & cssdk::SIZEBUF_OVERFLOWED) || channel->cur_size - start < 3)
     {
         return;
@@ -167,7 +173,7 @@ void ExtendedArmor::End()
         return;
     }
 
-    for (auto& outer : writes_)
+    for (BatteryWrite& outer : writes_)
     {
         if (outer.client == client)
         {
@@ -205,7 +211,6 @@ void ExtendedArmor::ClientReady(ClientId client)
 
 void ExtendedArmor::Send(ClientId client)
 {
-
     NextClientVersion version;
     if (!clients_.GetNextClientVersion(client, version) || version < NextClientVersion{2, 6, 0})
     {
@@ -213,7 +218,7 @@ void ExtendedArmor::Send(ClientId client)
         return;
     }
 
-    cssdk::SizeBuf* channel = hud_messages::GetChannel(client);
+    const cssdk::SizeBuf* channel = hud_messages::GetChannel(client);
     if (!channel || !channel->data || (channel->flags & cssdk::SIZEBUF_OVERFLOWED) ||
         channel->max_size - channel->cur_size < 1 + kPayloadSize || msg_ex::HasPendingUserMessageRegistrations())
     {
@@ -221,7 +226,7 @@ void ExtendedArmor::Send(ClientId client)
         return;
     }
 
-    auto* recipient = core::type_conversion::EdictByIndex(client);
+    cssdk::Edict* recipient = core::type_conversion::EdictByIndex(client);
     int armor = std::exchange(pending_[client], 0);
     bool helmet = hud_messages::HasHelmet(recipient);
     engine_->message_begin(cssdk::MessageType::One, message_.id, nullptr, recipient);
