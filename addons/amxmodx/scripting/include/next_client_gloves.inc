@@ -8,6 +8,7 @@
 #include <reapi>
 #include <next_client_api>
 
+// Profile limits. String lengths are in bytes and exclude the terminating null.
 #define NCL_GLOVES_MAX_MATERIALS 16
 #define NCL_GLOVES_PRESET_LENGTH 128
 #define NCL_GLOVES_MATERIAL_LENGTH 189
@@ -48,7 +49,23 @@ new const g_NclGlovesWeaponClasses[][] = {
     "weapon_sg552", "weapon_ak47", "weapon_knife", "weapon_p90"
 };
 
-// Registration is allowed in plugin_precache, before initialization in plugin_init.
+/**
+ * Creates an immutable glove profile for this plugin. Registration is allowed in plugin_precache() before
+ * ncl_gloves_init(). Register custom files with ncl_upload_file() in plugin_precache(). Its 63-byte download
+ * limit applies to client paths for presets and images.
+ *
+ * Materials apply in array order. If several target the same model texture, the last one wins. Use one
+ * plugin to manage each set of hand textures. Do not clear the helper's bindings with ncl_mat_clear().
+ *
+ * @param preset      Client-relative .mat path, 1 to NCL_GLOVES_PRESET_LENGTH bytes.
+ * @param materials   Array of names in the preset, each 1 to NCL_GLOVES_MATERIAL_LENGTH bytes. Names must be
+ *                    unique ignoring case.
+ * @param count       Number of names to read, from 1 to NCL_GLOVES_MAX_MATERIALS. Defaults to the array
+ *                    length and must not exceed it.
+ *
+ * @return            Positive profile handle valid until ncl_gloves_shutdown(), or 0 for an invalid path
+ *                    length, count, name length or duplicate name.
+ */
 stock ncl_gloves_register(const preset[], const materials[][], count = sizeof materials)
 {
     if (!preset[0] || strlen(preset) > NCL_GLOVES_PRESET_LENGTH ||
@@ -85,6 +102,13 @@ stock ncl_gloves_register(const preset[], const materials[][], count = sizeof ma
     return ArrayPushArray(g_NclGlovesProfiles, profile) + 1;
 }
 
+/**
+ * Call in plugin_init() to track weapon deployments, spawns, item removal, entity reuse and disconnects.
+ * Preserves profiles registered in plugin_precache(). Requires AMX Mod X 1.9+, Fakemeta and ReAPI with
+ * ReGameDLL. The client needs materials and shaders enabled. See docs/gloves.md for setup and examples.
+ *
+ * @return         True after initialization, including repeated calls.
+ */
 stock bool:ncl_gloves_init()
 {
     if (g_NclGlovesInitialized)
@@ -272,7 +296,16 @@ stock bool:_NclGlovesApply(player, profile_id)
     return true;
 }
 
-// Custom weapon code that bypasses DefaultDeploy calls this after changing m_pActiveItem.
+/**
+ * Updates glove bindings when the effective profile changes. The active weapon's profile takes precedence
+ * over the player's default. Custom weapon code that bypasses DefaultDeploy must call this after updating
+ * m_pActiveItem.
+ *
+ * @param player   Connected player index.
+ *
+ * @return         True if the selection is current or was applied. False if uninitialized, the player is
+ *                 invalid or a material binding fails.
+ */
 stock bool:ncl_gloves_refresh(player)
 {
     if (!_NclGlovesPlayerValid(player))
@@ -309,11 +342,30 @@ stock bool:_NclGlovesAssignPlayer(player, profile)
     return true;
 }
 
+/**
+ * Sets the player's default profile for this connection. The change applies immediately unless the active
+ * weapon has its own profile. The selection expires on disconnect.
+ *
+ * @param player    Connected player index.
+ * @param profile   Positive profile handle returned by ncl_gloves_register() in this plugin.
+ *
+ * @return          True on success. False if uninitialized, an argument is invalid or an immediate material
+ *                  binding fails. Failure preserves the previous assignment.
+ */
 stock bool:ncl_gloves_set_player(player, profile)
 {
     return _NclGlovesProfileValid(profile) && _NclGlovesAssignPlayer(player, profile);
 }
 
+/**
+ * Removes the player's default. An active weapon's profile stays in effect. Without a weapon profile the
+ * helper removes its glove bindings.
+ *
+ * @param player   Connected player index.
+ *
+ * @return         True on success. False if uninitialized, an argument is invalid or an immediate material
+ *                 binding fails. Failure preserves the previous assignment.
+ */
 stock bool:ncl_gloves_reset_player(player)
 {
     return _NclGlovesAssignPlayer(player, 0);
@@ -340,11 +392,33 @@ stock bool:_NclGlovesAssignWeapon(weapon, profile)
     return true;
 }
 
+/**
+ * Assigns a profile to this weapon until it is freed or reset. The profile follows the weapon across
+ * transfers. An active weapon updates immediately. An inactive weapon applies its profile on deployment.
+ * Successful assignment does not confirm client rendering.
+ *
+ * @param weapon    Entity index of a standard Counter-Strike weapon. Custom weapons must keep a supported
+ *                  classname.
+ * @param profile   Positive profile handle returned by ncl_gloves_register() in this plugin.
+ *
+ * @return          True on success. False if uninitialized, an argument is invalid or an immediate material
+ *                  binding fails. Failure preserves the previous assignment.
+ */
 stock bool:ncl_gloves_set_weapon(weapon, profile)
 {
     return _NclGlovesProfileValid(profile) && _NclGlovesAssignWeapon(weapon, profile);
 }
 
+/**
+ * Removes this weapon's profile. If active, the weapon uses its current owner's default or the original
+ * model material when no default is set.
+ *
+ * @param weapon   Entity index of a standard Counter-Strike weapon. Custom weapons must keep a supported
+ *                 classname.
+ *
+ * @return         True on success. False if uninitialized, an argument is invalid or an immediate material
+ *                 binding fails. Failure preserves the previous assignment.
+ */
 stock bool:ncl_gloves_reset_weapon(weapon)
 {
     return _NclGlovesAssignWeapon(weapon, 0);
@@ -398,6 +472,12 @@ public _NclGlovesDisconnect(player)
     return FMRES_IGNORED;
 }
 
+/**
+ * Call in plugin_end() to remove glove bindings, disable hooks and discard all profiles and assignments. All
+ * handles expire. Register new profiles and call ncl_gloves_init() before assigning gloves again.
+ *
+ * @noreturn
+ */
 stock ncl_gloves_shutdown()
 {
     if (g_NclGlovesInitialized)
