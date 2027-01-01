@@ -808,7 +808,7 @@ public cmd_ncl_hudsprite_set(id) {
     // right-bottom + auto-size + alpha
     ncl_send_hud_sprite(
         .id = id,
-        .channel = 5,
+        .channel = 32,
         .sprite_path = HUD_SPRITE_BLACK_HOLE,
         .sprite_color = _,
         .alpha = 127,
@@ -825,12 +825,10 @@ public cmd_ncl_hudsprite_set(id) {
         .rendermode = kRenderNormal
     )
 
-    // skip 6 channel
-
-    // bottom-center
+    // Full-screen sprite on the last HUD channel.
     ncl_send_hud_sprite_full_screen(
         .id = id,
-        .channel = 7,
+        .channel = MAX_HUD_SPRITE_CHANNELS - 1,
         .sprite_path = HUD_SPRITE_KILL,
         .sprite_color = _,
         .alpha = _,

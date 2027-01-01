@@ -414,9 +414,8 @@ stock ncl_upload_hudtxt(const filepath_server[])
    ncl_upload_file("sprites/hud.txt", filepath_server);
 }
 
-// The AMXX module accepts 32 channels (0 to 31) shared by both HUD sprite functions.
-// The current client stores 64 HUD channels. Radar sprites use a separate limit.
-stock const MAX_HUD_SPRITE_CHANNELS = 32;
+// Regular and full-screen HUD sprites share channels 0 to 63 per player. Radar sprites have a separate limit.
+stock const MAX_HUD_SPRITE_CHANNELS = 64;
 
 const HUD_SPRITE_DEFAULT_ALPHA = 255;
 const HUD_SPRITE_DEFAULT_FRAME = -1;

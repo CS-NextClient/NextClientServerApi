@@ -5,7 +5,10 @@
 #include "api_access.h"
 #include "AmxContextGuard.h"
 
-constexpr int MAX_HUD_SPRITES = 32;
+namespace
+{
+    constexpr int kMaxHudSpriteChannels = 64;
+} // namespace
 
 static cell AMX_NATIVE_CALL ncl_send_hud_sprite(Amx* amx, cell* params)
 {
@@ -45,7 +48,7 @@ static cell AMX_NATIVE_CALL ncl_send_hud_sprite(Amx* amx, cell* params)
     int player = params[arg_player];
     int channel = params[arg_channel];
 
-    if (channel < 0 || channel >= MAX_HUD_SPRITES)
+    if (channel < 0 || channel >= kMaxHudSpriteChannels)
     {
         LOG(ERROR) << "channel " << channel << " out of bounds";
         return FALSE;
@@ -123,7 +126,7 @@ static cell AMX_NATIVE_CALL ncl_send_hud_sprite_full_screen(Amx* amx, cell* para
 
     const int player = params[arg_player];
     const int channel = params[arg_channel];
-    if (channel < 0 || channel >= MAX_HUD_SPRITES)
+    if (channel < 0 || channel >= kMaxHudSpriteChannels)
     {
         LOG(ERROR) << "channel " << channel << " out of bounds";
         return FALSE;
@@ -169,7 +172,7 @@ static cell AMX_NATIVE_CALL ncl_clear_hud_sprite(Amx* amx, cell* params)
     int player = params[arg_player];
     int channel = params[arg_channel];
 
-    if (channel < 0 || channel >= MAX_HUD_SPRITES)
+    if (channel < 0 || channel >= kMaxHudSpriteChannels)
     {
         LOG(ERROR) << "channel " << channel << " out of bounds";
         return FALSE;
