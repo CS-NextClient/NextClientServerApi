@@ -145,3 +145,4 @@ _deps
 
 /build
 .vscode
+/tools/style_audit/__pycache__/
