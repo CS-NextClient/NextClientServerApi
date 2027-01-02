@@ -47,13 +47,14 @@ jobs:
             [ -n "$f" ] && [ -f "$f" ] || { echo "::error::missing build output: '$f'"; exit 1; }
           done
 
-          # Lay out the AMXX payload: module binary + scripting include + RSA public keys.
+          # Lay out the AMXX payload: module binary + scripting includes + RSA public keys.
           stage_common() {
             root="$1"
             mkdir -p "$root/addons/amxmodx/modules" \
                      "$root/addons/amxmodx/scripting/include" \
                      "$root/addons/amxmodx/data/nextclient_api/pkeys"
             cp addons/amxmodx/scripting/include/next_client_api.inc \
+               addons/amxmodx/scripting/include/next_client_gloves.inc \
                "$root/addons/amxmodx/scripting/include/"
             cp -r addons/amxmodx/data/nextclient_api/pkeys/. \
                "$root/addons/amxmodx/data/nextclient_api/pkeys/"
